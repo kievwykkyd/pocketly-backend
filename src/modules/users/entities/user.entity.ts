@@ -35,6 +35,13 @@ export class UserEntity {
   @ApiProperty()
   updated_at: Date;
 
+  @ApiPropertyOptional({ nullable: true })
+  account?: {
+    id: string;
+    account_number: string;
+    status: string;
+  } | null;
+
   constructor(partial: Partial<UserEntity>) {
     Object.assign(this, partial);
   }

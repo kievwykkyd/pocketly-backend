@@ -153,11 +153,9 @@ export class AuthService {
     });
 
     if (!user) {
+      // Burn comparable CPU time so unknown phones are not distinguishable by latency.
+      await this.hashMpin(dto.mpin);
       throw new UnauthorizedException('Invalid credentials.');
-    }
-
-    if (user.status !== 'active') {
-      throw new ForbiddenException('User account is not active.');
     }
 
     const now = new Date();
@@ -174,6 +172,11 @@ export class AuthService {
     const isValid = await this.verifyMpinHash(user.mpin_hash, dto.mpin);
     if (!isValid) {
       await this.handleFailedMpinAttempt(user, now, ipAddress);
+    }
+
+    // Only reveal account status after the caller proved knowledge of the MPIN.
+    if (user.status !== 'active') {
+      throw new ForbiddenException('User account is not active.');
     }
 
     const updatedUser = await this.prisma.user.update({
@@ -289,37 +292,56 @@ export class AuthService {
     now: Date,
     ipAddress: string | null,
   ): Promise<never> {
-    const previousAttempts =
-      user.locked_until && user.locked_until <= now
-        ? 0
-        : user.failed_login_count;
-    const attempts = previousAttempts + 1;
-    const isLockout = attempts >= MAX_FAILED_ATTEMPTS;
+    // Lock the user row so concurrent bad attempts cannot read the same stale
+    // counter and under-count towards the 5-strike lockout.
+    const isLockout = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        Array<{ failed_login_count: number; locked_until: Date | null }>
+      >`
+        SELECT failed_login_count, locked_until
+        FROM users
+        WHERE id = ${user.id}::uuid
+        FOR UPDATE
+      `;
+      const current = rows[0];
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+      if (current?.locked_until && current.locked_until > now) {
+        return true; // already locked by a concurrent request
+      }
+
+      const previousAttempts = current
+        ? Number(current.failed_login_count)
+        : 0;
+      const attempts =
+        current?.locked_until && current.locked_until <= now
+          ? 1
+          : previousAttempts + 1;
+      const lockNow = attempts >= MAX_FAILED_ATTEMPTS;
+
+      await tx.user.update({
         where: { id: user.id },
         data: {
           failed_login_count: attempts,
-          locked_until: isLockout
+          locked_until: lockNow
             ? new Date(now.getTime() + LOCKOUT_DURATION_MS)
             : null,
         },
-      }),
-      ...(isLockout
-        ? [
-            this.prisma.auditLog.create({
-              data: {
-                user_id: user.id,
-                action: 'AUTH_LOCKOUT',
-                entity: 'user',
-                entity_id: user.id,
-                ip_address: ipAddress,
-              },
-            }),
-          ]
-        : []),
-    ]);
+      });
+
+      if (lockNow) {
+        await tx.auditLog.create({
+          data: {
+            user_id: user.id,
+            action: 'AUTH_LOCKOUT',
+            entity: 'user',
+            entity_id: user.id,
+            ip_address: ipAddress,
+          },
+        });
+      }
+
+      return lockNow;
+    });
 
     if (isLockout) {
       throw new HttpException(

@@ -6,13 +6,9 @@ import { isIP } from 'net';
  * Returns null if the candidate header/socket address is not a valid IPv4 or IPv6 literal.
  */
 export function extractClientIp(request: Request): string | null {
-  const forwarded = request.headers['x-forwarded-for'];
-  const raw =
-    typeof forwarded === 'string'
-      ? forwarded.split(',')[0]?.trim()
-      : Array.isArray(forwarded)
-        ? forwarded[0]?.trim()
-        : request.ip || request.socket?.remoteAddress || null;
+  // Never read X-Forwarded-For directly: it is client-controlled and would let
+  // callers forge the audit-log IP. `request.ip` honours Express' `trust proxy`.
+  const raw = request.ip || request.socket?.remoteAddress || null;
 
   if (!raw) {
     return null;
