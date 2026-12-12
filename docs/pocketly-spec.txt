@@ -1,0 +1,448 @@
+ 
+ITE 18 – Application Development and Emerging Technologies 
+MIDTERM PROJECT DOCUMENTATION 
+BACKEND TRACK 
+Pocketly 
+Student Digital Micro-Banking & Financial Management RESTful API 
+Earl Kirby C. Corvera Cholo E. Magbaril 
+Specialization: Backend Track (NestJS / PostgreSQL 3NF via Prisma ORM) 
+Course & Section: ITE 18 – CKEM1 
+Instructor: Glaciel A. Araneta 
+Date of Submission: October 21, 2026 
+1st Semester, A.Y. 2026–2027 
+ 
+I. Project Overview 
+
+Project Description 
+Pocketly is a digital micro-banking and personal financial management RESTful API engineered specifically for university students and young savers. While mainstream mobile wallets provide frictionless spending channels, they rarely enforce structural budgeting boundaries—frequently leading to impulsive overspending and rapid allowance depletion. Pocketly addresses this gap by combining core commercial banking operations—such as real-time balance inquiries, over-the-counter cashier cash requests, peer-to-peer (P2P) internal transfers, and external partner bank routing—with server-side spending constraints and behavioral financial analytics. 
+The platform introduces native sub-account savings ledgers known as Goal Pockets, automated backend Daily Spending Limits backed by persistent daily expenditure logs, over-the-counter cashier cash-in and cash-out slip workflows with direct pocket allocation support, configurable withdrawal MPIN safeguards, and automated notification alerts that empower students to maintain disciplined control over their finances. 
+Objectives 
+? Atomic Financial Data Integrity: Design and implement a strictly ACID-compliant PostgreSQL relational schema in Third Normal Form (3NF) capable of executing atomic double-entry P2P transfers, Goal Pocket reallocations, and external partner bank transfers without balance drift or race conditions. 
+? Automated Server-Side Spending Discipline: Enforce deterministic financial business rules that validate outgoing debits (P2P transfers, external bank transfers, and over-the-counter cash-outs) against user-configured daily spending caps (daily_cap) via persistent spending_logs prior to committing ledger mutations. 
+? Mobile-First Role-Based Security: Implement stateless authentication using JSON Web Tokens (JWT), salted Argon2id 4-to-6 digit MPIN hashes (mpin_hash), configurable withdrawal MPIN confirmation toggles (req_pin_to_withdraw), automated brute-force lockout counters, and Role-Based Access Control (RBAC) across Customer, Cashier, and Administrator roles. 
+? End-to-End Auditability & Regulatory Compliance: Record all monetary transactions, cashier slip authorizations, and administrative status overrides into immutable, append-only transaction and audit tables in compliance with Philippine Republic Act No. 10173 (Data Privacy Act of 2012). 
+? Actionable Financial Insights & Analytics: Expose structured reporting endpoints for daily expenditure utilization, Goal Pocket progress percentages, and real-time notification alerts to support client dashboard visualizations. 
+Scope and Limitations 
+In-Scope (Midterm Design & Final Implementation) 
+? Midterm vs. Final Deliverable Scope: At the Midterm stage, this specification covers the complete system architecture, 3NF PostgreSQL database schema, 10-table data dictionary, 30 RESTful endpoint designs, JWT/RBAC security architecture, and testing/deployment plans. During the Final period, all designed modules, migrations, seeders, and live cloud deployments will be implemented in working NestJS code. 
+? Mobile-First Identity & Authentication: Student registration and login using Philippine mobile phone numbers as the primary credential (with optional email), salted Argon2id MPIN hashing, consecutive failed login tracking (failed_login_count) with timed lockouts (locked_until), and JWT access/refresh token issuance. 
+? Primary Account & Security Management: Automatic 10-digit account number generation, real-time balance inquiry, configurable daily spending cap (daily_cap), withdrawal MPIN requirement toggle (req_pin_to_withdraw), and administrative lifecycle states (active, frozen, closed). 
+? Atomic Internal P2P Transfers: Double-entry fund transfers between student accounts with client-supplied idempotency keys (idempotency_key), unique tracking reference numbers, deterministic row locking, and counterparty ledger snapshots. 
+? Goal Pockets (Sub-Account Savings Ledgers): Full CRUD lifecycle for named savings pockets with target amounts, optional maturity lock dates (locked_until) that block premature withdrawals, internal balance reallocations, and direct cashier slip funding. 
+? Spending Discipline Engine: Persistent daily expenditure tracking (spending_logs) that atomically aggregates daily outflows and rejects debits exceeding the account's active daily_cap. 
+? Over-the-Counter Cashier Cash Requests: Generation, listing, cancellation, and cashier fulfillment of time-bound cash-in and cash-out slips (reference_code, expires_at) targeting either the main account balance or a specific Goal Pocket. 
+? External Partner Bank Transfers & Alerts: Simulated inter-bank transfer routing across registered commercial partner banks with configurable routing fees, paired with automated user notifications and immutable administrative audit logs. 
+Out-of-Scope & System Limitations 
+? Physical ATM & POS Hardware Integration: Direct hardware interfacing with magnetic stripe readers, EMV chip terminals, physical PIN pads, or automated cash-dispensing cassettes is excluded. 
+? Live Clearing House Settlement Rails: Real-time settlement over production Bangko Sentral ng Pilipinas (BSP) clearing switches (live InstaPay or PESONet rails) is simulated via the internal partner_banks and external_transfers modules. 
+? Credit Underwriting & Interest Accrual: Loan origination, credit scoring models, revolving credit lines, and automated compound interest calculation engines are outside the scope of this micro-banking specification. 
+II. System Design & Development 
+
+A. System Architecture 
+Pocketly adopts a modular, multi-tier RESTful Service-Oriented Architecture (SOA) built on the NestJS framework (Node.js/TypeScript) and backed by a PostgreSQL 16 relational database managed through Prisma ORM. This layered architecture strictly separates HTTP transport and payload validation, domain business rules, and ACID database persistence. 
+Technology Selection & Justification Against Alternatives 
+? Backend Framework — NestJS vs. Express.js / Django / Serverless Functions: NestJS (explicitly aligned with the course backend track) provides an opinionated, decorator-driven modular architecture with native TypeScript type safety, Dependency Injection (IoC), Guards, Interceptors, and ValidationPipes. Unlike unopinionated Express.js—where large projects frequently suffer from inconsistent controller-service boundaries—NestJS enforces strict architectural modularity across all 11 feature modules. Compared to AWS Lambda or Vercel Serverless Functions, a persistent 
+NestJS container maintains warm TCP connection pools to PostgreSQL, avoiding cold-start latencies and connection exhaustion during concurrent ACID transactions. 
+? API Paradigm — RESTful HTTPS vs. GraphQL / gRPC: A resource-oriented RESTful API over HTTPS was chosen over GraphQL to leverage deterministic HTTP verb semantics (GET, POST, PATCH, DELETE), standard status codes (200, 201, 400, 401, 403, 404, 409, 422), and strict DTO validation via class-validator. GraphQL introduces complex N+1 query resolution overhead and nested query depth vulnerabilities that are unnecessary for deterministic banking workflows. 
+? Database & ORM — PostgreSQL + Prisma ORM vs. MongoDB / BaaS (Firebase/Supabase): Document stores (MongoDB) and Backend-as-a-Service platforms (Firebase) lack native relational check constraints, exact decimal arithmetic, and fine-grained pessimistic row locking across normalized ledger tables. PostgreSQL provides native ACID isolation, row-level locks (SELECT ... FOR UPDATE), exact fixed-precision decimals (NUMERIC(12,2)), and composite unique constraints, while Prisma ORM provides compile-time type safety and interactive transactions (prisma.$transaction()). 
+Component Breakdown 
+? Controller Layer (Routing & Presentation): Intercepts incoming HTTP requests, enforces CORS, applies Class-Validator pipes for DTO validation, and extracts JWT bearer tokens via Passport Guards (JwtAuthGuard, RolesGuard). 
+? Service Layer (Business Logic): Houses domain-specific business rules, including daily spending cap validation against spending_logs, atomic SQL transaction orchestration, balance checks, MPIN withdrawal security verification, pocket state locks, and cash request processing. 
+? Data Access Layer (Persistence): Manages database communication using Prisma Client, executing queries and strict ACID transactions via prisma.$transaction() against PostgreSQL. 
+
+Planned Modular Directory Structure 
+pocketly-backend/
+??? prisma/
+?   ??? schema.prisma            # 10 PostgreSQL 3NF models & constraints
+?   ??? seed.ts                  # Partner banks, admin, cashier & demo data
+?   ??? migrations/              # Version-controlled SQL migration files
+??? src/
+?   ??? common/
+?   ?   ??? decorators/          # @Roles(), @CurrentUser(), @Public()
+?   ?   ??? filters/             # all-exceptions.filter.ts (RFC 7807)
+?   ?   ??? guards/              # jwt-auth.guard.ts, roles.guard.ts
+?   ?   ??? interceptors/        # transform & audit-log interceptors
+?   ??? config/                  # app.config.ts, jwt.config.ts, env.schema.ts
+?   ??? modules/
+?   ?   ??? prisma/              # prisma.module.ts, prisma.service.ts
+?   ?   ??? auth/                # auth.controller.ts, auth.service.ts, jwt
+?   ?   ??? users/               # users.controller.ts & users.service.ts
+?   ?   ??? accounts/            # accounts.controller.ts & accounts.service.ts
+?   ?   ??? pockets/             # pockets.controller.ts & pockets.service.ts
+?   ?   ??? transactions/        # transactions.controller.ts & transactions.service.ts
+?   ?   ??? spending-logs/       # spending-logs.controller.ts & spending-logs.service.ts
+?   ?   ??? cash-requests/       # cash-requests.controller.ts & cash-requests.service.ts
+?   ?   ??? partner-banks/       # partner-banks.controller.ts & partner-banks.service.ts
+?   ?   ??? external-transfers/  # external-transfers.controller.ts & service.ts
+?   ?   ??? notifications/       # notifications.controller.ts & notifications.service.ts
+?   ?   ??? audit-logs/          # audit-logs.controller.ts & audit-logs.service.ts
+?   ??? app.module.ts
+?   ??? main.ts                  # Bootstrap, Swagger, ValidationPipe, Helmet
+??? test/                        # Jest unit specs & Postman E2E collection
+??? .env.example
+??? package.json
+??? tsconfig.jsonArchitecture Diagram 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Database Schema Overview (Entity-Relationship Diagram) 
+The Pocketly persistence layer comprises 10 normalized entities in PostgreSQL, governed by the following relational dependencies and foreign key constraints: 
+? Users to Accounts (1:1): Every registered student user owns exactly one primary bank account record via accounts.user_id. 
+? Users to Notifications (1:Many): System alerts regarding spending caps, transfers, and savings milestones link via notifications.user_id. 
+? Users to Audit Logs (1:Many): Security events, administrative modifications, and cashier actions record the actor's ID via audit_logs.user_id. 
+? Accounts to Goal Pockets (1:Many): A student creates savings allocations linked to their main account via pockets.account_id with unique pocket names per account (account_id, name). 
+? Accounts to Transactions (1:Many): Every transfer, deposit, or withdrawal ledger entry records under accounts.id via transactions.account_id, referencing an optional counterparty via transactions.counterparty_account_id. 
+? Accounts to Spending Logs (1:Many): Daily spending caps are tracked per account date via spending_logs.account_id, enforcing a unique constraint on (account_id, spend_date). 
+? Accounts & Goal Pockets to Cash Requests (1:Many): Over-the-counter cashier deposit/withdrawal slips link to accounts.id via cash_requests.account_id, optionally target a specific savings pocket via cash_requests.pocket_id, and record the executing staff member via cash_requests.processed_by. 
+? Cash Requests to Transactions (1:1): Upon cashier completion, the request slip binds directly to its finalized ledger record via cash_requests.transaction_id (Unique, Nullable until fulfilled). 
+? Transactions & Partner Banks to External Transfers (1:1 / 1:Many): Outgoing inter-bank transfers link to external recipient details via external_transfers.transaction_id and reference supported commercial institutions via external_transfers.partner_bank_id. 
+
+ 
+Figure 1: Pocketly Physical Entity-Relationship Diagram (PostgreSQL 3NF Schema — 10 Core Tables) 
+B. Database Design 
+PostgreSQL 16 was selected as the Relational Database Management System (RDBMS) to guarantee strict ACID (Atomicity, Consistency, Isolation, Durability) compliance. All monetary columns use fixed-point NUMERIC(12,2) or NUMERIC(8,2) types to eliminate binary floating-point rounding discrepancies. Multi-row balance updates execute inside interactive transactions using deterministic pessimistic row locking (SELECT ... FROM accounts WHERE id IN (...) ORDER BY id ASC FOR UPDATE) to prevent race conditions and deadlocks. 
+Database Normalization (1NF, 2NF, and 3NF Justification) 
+? First Normal Form (1NF): All 10 tables enforce atomic, scalar column values with no repeating groups, arrays, or comma-delimited lists. Every record is uniquely identified by a surrogate UUID primary key. 
+? Second Normal Form (2NF): Every table uses a single-column primary key (id UUID), and tables with composite candidate keys—such as pockets (account_id, name) and spending_logs (account_id, spend_date)—contain only non-key attributes that depend on the entire composite key. 
+? Third Normal Form (3NF): All transitive dependencies have been eliminated: (1) counterparty names and phone numbers are never duplicated inside transactions; (2) partner bank names and standard routing codes reside solely in partner_banks (while external_transfers.fee captures the historical point-in-time fee charged at execution); (3) Goal Pocket progress percentages (balance / target_amount) are calculated dynamically at query time rather than stored; and (4) daily expenditure totals are isolated in spending_logs. 
+Data Dictionary (10 Core Relational Tables) 
+1. Table: users — Identity credentials, RBAC roles, and brute-force lockout counters. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL, DEFAULT gen_random_uuid() Universally unique user identifier email VARCHAR(255) UNIQUE, NULLABLE Optional student email address phone_number VARCHAR(15) UNIQUE, NOT NULL Primary mobile login key (e.g., +63917...) mpin_hash VARCHAR(255) NOT NULL Salted Argon2id 4–6 digit MPIN hash full_name VARCHAR(120) NOT NULL Verified legal name of the user role VARCHAR(10) NOT NULL, DEFAULT 'customer' Role: 'customer', 'cashier', 'admin' status VARCHAR(10) NOT NULL, DEFAULT 'active'State: 'active', 'suspended', 'closed' failed_login_count SMALLINT NOT NULL, DEFAULT 0 Consecutive failed MPIN attempt counter locked_until TIMESTAMPTZ NULLABLE Timestamp until temporary lockout expires created_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Account registration timestamp updated_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Last profile modification timestamp 2. Table: accounts — Primary student bank account balances, spending caps, and security flags. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL Unique primary account identifier user_id UUID UNIQUE, NOT NULL, FK -> users(id) 1:1 reference to owning student user account_number CHAR(10) UNIQUE, NOT NULL Public 10-digit bank account number balance NUMERIC(12,2) NOT NULL, DEFAULT 0.00, CHECK (balance >= 0) Available main spendable balance (PHP) daily_cap NUMERIC(12,2) NOT NULL, DEFAULT 500.00, CHECK (daily_cap > 0)Maximum allowed daily outflow (PHP) status VARCHAR(10) NOT NULL, DEFAULT 'active'State: 'active', 'frozen', 'closed' req_pin_to_withdraw BOOLEAN NOT NULL, DEFAULT TRUE Requires MPIN on withdrawals & transfers created_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Account creation timestamp updated_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Last balance or setting update timestamp 3. Table: pockets — Dedicated savings sub-accounts (Goal Pockets) with optional time-locks. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL Unique Goal Pocket identifier account_id UUID NOT NULL, FK -> accounts(id) Parent student account reference name VARCHAR(60) NOT NULL Goal Pocket label (e.g., 'Tuition Fund') target_amount NUMERIC(12,2) NOT NULL, CHECK (target_amount > 0)Target savings goal in PHP balance NUMERIC(12,2) NOT NULL, DEFAULT 0.00, CHECK (balance >= 0) Current allocated pocket balance in PHP locked_until DATE NULLABLE Optional maturity date blocking withdrawal status VARCHAR(10) NOT NULL, DEFAULT 'active'State: 'active', 'completed', 'closed' created_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Pocket creation timestamp updated_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Last deposit/withdrawal timestamp unique_rule UNIQUE UNIQUE (account_id, name) Unique pocket names per student account 4. Table: transactions — Immutable append-only financial ledger for all balance and pocket mutations. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL Unique ledger entry identifier account_id UUID NOT NULL, FK -> accounts(id) Primary account affected by this entry pocket_id UUID NULLABLE, FK -> pockets(id) Associated Goal Pocket (if pocket action) counterparty_account_id UUID NULLABLE, FK -> accounts(id) Counterparty account for P2P transfers type VARCHAR(30) NOT NULL 'cash_in', 'cash_out', 'transfer_out', 'transfer_in', 'pocket_deposit', 'pocket_withdraw', 'external_transfer_out'amount NUMERIC(12,2) NOT NULL, CHECK (amount > 0)Transaction principal amount in PHP balance_after NUMERIC(12,2) NOT NULL Main account balance snapshot after commit pocket_balance_after NUMERIC(12,2) NULLABLE Pocket balance snapshot after commit reference_no VARCHAR(30) UNIQUE, NOT NULL Unique public reference (e.g., TXN-...-DR) idempotency_key VARCHAR(64) UNIQUE, NULLABLE Client key preventing duplicate debits note VARCHAR(140) NULLABLE Optional transaction memo or remarks status VARCHAR(10) NOT NULL, DEFAULT 'completed' State: 'completed', 'failed', 'reversed' created_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Immutable ledger commit timestamp account_check CHECK CHECK (counterparty_account_id IS NULL OR account_id <> counterparty_account_id)Prevents self-transfers; allows NULL on singleparty ops 5. Table: spending_logs — Aggregated daily outflows per account for spending cap enforcement. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL Unique daily spending log identifier account_id UUID NOT NULL, FK -> accounts(id) Parent account reference spend_date DATE NOT NULL Calendar date of recorded expenditures total_spent NUMERIC(12,2) NOT NULL, DEFAULT 0.00, CHECK (total_spent >= 0) Cumulative daily outflows (PHP) updated_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Last debit aggregation timestamp unique_rule UNIQUE UNIQUE (account_id, spend_date) One summary row per account per date 6. Table: cash_requests — Over-the-counter cashier deposit and withdrawal slips. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL Unique cash slip request identifier account_id UUID NOT NULL, FK -> accounts(id) Requesting student account reference pocket_id UUID NULLABLE, FK -> pockets(id) Optional target Goal Pocket for direct slip type VARCHAR(10) NOT NULL Slip operation: 'cash_in' or 'cash_out' amount NUMERIC(12,2) NOT NULL, CHECK (amount > 0)Requested cash amount in PHP reference_code VARCHAR(12) UNIQUE, NOT NULL Alphanumeric code presented to cashier status VARCHAR(10) NOT NULL, DEFAULT 'pending' 'pending', 'completed', 'rejected', 'expired', 'cancelled'processed_by UUID NULLABLE, FK -> users(id) Cashier/Admin user who processed the slip transaction_id UUID UNIQUE, NULLABLE, FK -> transactions(id) Generated ledger record upon completion expires_at TIMESTAMPTZ NOT NULL Slip expiration deadline (+24 hours) created_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Slip generation timestamp processed_at TIMESTAMPTZ NULLABLE Cashier fulfillment/rejection timestamp7. Table: partner_banks — Directory of supported external commercial banks and routing fees. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL Unique partner bank identifier name VARCHAR(80) NOT NULL Institution name (e.g., 'BDO Unibank') code VARCHAR(10) UNIQUE, NOT NULL Standard bank code (e.g., 'BDO', 'BPI') fee NUMERIC(8,2) NOT NULL, DEFAULT 0.00, CHECK (fee >= 0) Current inter-bank transfer fee in PHP is_active BOOLEAN NOT NULL, DEFAULT TRUE Whether routing to this bank is enabled 8. Table: external_transfers — Extended metadata for outbound inter-bank transfers. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL Unique external transfer identifier transaction_id UUID UNIQUE, NOT NULL, FK -> transactions(id) 1:1 reference to primary debit transaction partner_bank_id UUID NOT NULL, FK -> partner_banks(id) Destination partner bank reference recipient_account_no VARCHAR(30) NOT NULL External bank account number recipient_name VARCHAR(120) NOT NULL External recipient full legal namefee NUMERIC(8,2) NOT NULL, DEFAULT 0.00 Historical routing fee snapshot applied status VARCHAR(10) NOT NULL, DEFAULT 'pending' State: 'pending', 'completed', 'failed'created_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Transfer initiation timestamp completed_at TIMESTAMPTZ NULLABLE Simulated settlement completion timestamp 9. Table: notifications — User-facing alerts for spending limits, goal milestones, and transfers. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL Unique notification identifier user_id UUID NOT NULL, FK -> users(id) Recipient user reference type VARCHAR(30) NOT NULL 'cap_reached', 'pocket_goal_hit', 'transfer_received', 'slip_processed'message VARCHAR(255) NOT NULL Human-readable notification body is_read BOOLEAN NOT NULL, DEFAULT FALSE Read acknowledgment boolean flag created_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Alert creation timestamp 10. Table: audit_logs — Append-only security and compliance trail for sensitive operations. 
+Field Name Data Type Constraints Description id UUID PK, NOT NULL Unique audit log entry identifier user_id UUID NULLABLE, FK -> users(id) Actor who triggered the event action VARCHAR(50) NOT NULL Event code (e.g., 'ACCOUNT_FROZEN')entity VARCHAR(30) NULLABLE Target entity (e.g., 'account', 'pocket') entity_id UUID NULLABLE Primary key of affected entity record ip_address INET NULLABLE Originating client IPv4/IPv6 address created_at TIMESTAMPTZ NOT NULL, DEFAULT NOW() Immutable event timestamp C. API Development 
+Pocketly exposes 30 RESTful endpoints prefixed with /api/v1 (aliased as /api below). Every route follows RESTful URI naming conventions, standard HTTP methods (GET, POST, PATCH, DELETE), and uniform JSON response envelopes. 
+1. API Routes, Endpoints, and HTTP Methods (Complete CRUD Coverage) 
+MethodEndpointDescriptionAccess RolePOST/api/auth/registerRegisters student via phone_number & MPIN; initializes primary 10-digit accountPublicPOST/api/auth/loginAuthenticates phone_number & MPIN, resets failed_login_count, issues JWTsPublicPOST/api/auth/refreshValidates HTTP-only refresh token and issues a rotated JWT Access TokenPublic (Refresh Cookie)GET/api/users/meRetrieves authenticated user's profile metadata, role, and account statuscustomer, cashier, adminPATCH/api/users/meUpdates student profile details (full_name, optional email) or rotates MPINcustomerGET/api/accounts/meRetrieves primary account balance, daily_cap, spent_today, and security flagscustomerPATCH/api/accounts/me/daily-capUpdates the student's configurable daily spending limit (daily_cap)customerPATCH/api/accounts/me/security-settingsToggles withdrawal MPIN confirmation flag (req_pin_to_withdraw)customerPATCH/api/admin/accounts/:id/statusAdmin override to freeze, unfreeze, or close an account (logs ACCOUNT_FROZEN)adminPOST/api/pocketsCreates a new named Goal Pocket with target_amount and optional locked_untilcustomerGET/api/pocketsLists all Goal Pockets for the student with dynamically computed progress %customerPATCH/api/pockets/:idUpdates a Goal Pocket's name, target_amount, or extends locked_until datecustomerDELETE/api/pockets/:idCloses/soft-deletes a Goal Pocket (requires pocket balance == 0.00)customerPOST/api/pockets/:id/depositReallocates funds from main spendable balance into the specified Goal PocketcustomerPOST/api/pockets/:id/withdrawWithdraws funds from Goal Pocket to main balance (enforces locked_until <= today)customerPOST/api/transactions/transferExecutes atomic double-entry P2P transfer to another student accountcustomerGET/api/transactions/historyFetches paginated, filterable transaction ledger history (by type, date, pocket)customer, adminGET/api/spending-logsRetrieves daily expenditure logs and remaining daily_cap utilization metricscustomerPOST/api/cash-requestsGenerates a time-bound cash-in/cash-out slip (with optional pocket_id target)customerGET/api/cash-requestsLists pending and historical cash request slips (filtered by account or status)customer, cashier, adminDELETE/api/cash-requests/:idCancels an unclaimed 'pending' cash request slip prior to cashier processingcustomerPOST/api/cashier/cash-requests/processValidates reference_code and approves or rejects over-the-counter cash slipcashier, adminGET/api/partner-banksLists active commercial partner banks, routing codes, and transfer feescustomer, adminPOST/api/admin/partner-banksRegisters a new partner bank institution with routing code and feeadminPATCH/api/admin/partner-banks/:idUpdates partner bank transfer fee or toggles is_active availabilityadminPOST/api/external-transfersInitiates outbound transfer to partner bank (validates amount + fee <= daily_cap)customerGET/api/notificationsRetrieves paginated user notifications (cap warnings, goal hits, transfers)customerPATCH/api/notifications/:id/readMarks a specific notification alert as read (is_read = true)customerGET/api/admin/audit-logsRetrieves paginated system-wide security and administrative audit logsadminGET/api/healthReturns service liveness and PostgreSQL connectivity status for cloud health checksPublic2. Authentication and Authorization Strategy (JWT & RBAC) 
+? Authentication Flow & Token Contract (Stateless JWT): Students authenticate via POST /api/auth/login using their registered phone_number and 4–6 digit MPIN. Upon successful verification, @nestjs/jwt issues a short-lived HS256-signed Access Token (15-minute TTL) carrying claims { sub: user.id, phone: user.phone_number, role: user.role, acct: account.id } alongside an HTTP-only Refresh Token (7-day TTL). (See Section II.D.2 for peppered Argon2id hashing and token verification code.)
+? Lockout & Transaction Verification Policy: Failed login or withdrawal MPIN attempts increment users.failed_login_count. Reaching 5 consecutive failures locks the account for 15 minutes (users.locked_until), returns HTTP 423 Locked, and records an AUTH_LOCKOUT event in audit_logs. Outgoing transfers and cash-outs also enforce the configurable accounts.req_pin_to_withdraw safeguard.
+? Role-Based Access Control (RBAC) & Tenant Scoping: Protected endpoints enforce @UseGuards(JwtAuthGuard, RolesGuard) paired with the @Roles(...) decorator, while customer services enforce horizontal tenant isolation (account.user_id === req.user.sub). (See Section II.D.3 for Guard implementation and IDOR prevention details.)
+? Role Permission Matrix: Access privileges are strictly partitioned across three operational roles:
+Role Code Actor Persona Permitted Operations & Scope Boundariescustomer Student Account Holder Full access to own profile, primary account, Goal Pockets CRUD, P2P & external transfers, spending logs, cash slip generation/cancellation, and personal notifications. Strictly blocked from cashier processing and admin routes. cashier Counter Teller Staff Authorized to query pending cash slips by reference_code and execute over-the-counter cash-in/cash-out fulfillment (POST /api/cashier/cash-requests/process). Cannot modify daily caps, partner banks, or user roles. admin System Administrator Authorized to manage partner banks (POST/PATCH /api/admin/partner-banks), freeze/unfreeze compromised accounts (PATCH /api/admin/accounts/:id/status), inspect global transaction histories, and audit system-wide audit_logs. 3. Sample API Request and Response Payloads 
+1. Successful P2P Transfer Request & Response (POST /api/transactions/transfer): 
+// Request Header:
+Authorization: Bearer <JWT_ACCESS_TOKEN>
+ 
+// Request Body (application/json):
+{
+  "counterparty_account_number": "1004829104",
+  "amount": 450.00,
+  "mpin": "1234",
+  "idempotency_key": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "note": "Midterm project contribution"
+}
+ 
+// Response (HTTP 201 Created):
+{
+  "statusCode": 201,
+  "message": "Transfer completed successfully.",
+  "data": {
+    "reference_no": "TXN-20261016-8941204-DR",
+    "counterparty_reference_no": "TXN-20261016-8941204-CR",
+    "amount": 450.00,
+    "balance_after": 1550.00,
+    "spent_today": 450.00,
+    "daily_cap": 500.00,
+    "remaining_daily_cap": 50.00,
+    "timestamp": "2026-10-16T17:30:00.000Z"
+  }
+}2. Error Response — Exceeding Daily Spending Cap (HTTP 400 Bad Request): 
+// Response (HTTP 400 Bad Request):
+{
+  "statusCode": 400,
+  "error": "DAILY_CAP_EXCEEDED",
+  "message": "Transaction rejected: Outgoing amount of PHP 150.00 would exceed your daily spending cap of PHP 500.00 (Current spent today: PHP 450.00; Remaining cap: PHP 50.00).",
+  "path": "/api/transactions/transfer",
+  "timestamp": "2026-10-16T17:35:12.000Z"
+}D. Security Implementation, Deployment Plan & Version Control
+Security Implementation, Validation, and Error-Handling Architecture
+Pocketly enforces a defense-in-depth security architecture across the transport, application, and PostgreSQL database layers. Every incoming HTTP request traverses a deterministic NestJS execution pipeline before any financial ledger mutation is committed:
+Incoming HTTPS Request (TLS 1.3)
+  |
+  v  1. Transport & Header Hardening --> Helmet security headers + strict CORS (src/main.ts)
+  v  2. Authentication               --> JwtAuthGuard verifies HS256 Bearer token (jwt-auth.guard.ts)
+  v  3. Authorization (RBAC)         --> RolesGuard enforces @Roles('customer'|'cashier'|'admin')
+  v  4. Payload Validation           --> Global ValidationPipe + ParseUUIDPipe rejects invalid fields
+  v  5. Domain & Ownership Checks    --> Verifies user_id === req.user.sub, MPIN, & daily_cap
+  v  6. Atomic DB Execution          --> prisma.$transaction() + idempotency_key + FOR UPDATE lock
+  v  7. Response Serialization       --> ClassSerializerInterceptor (@Exclude) strips mpin_hash
+  v  8. Audit & Exception Handling   --> AuditLogInterceptor logs actor/IP; AllExceptionsFilter masks DB errors
+1. HTTP Hardening, DTO Validation, and Input Sanitization
+Implementation Files: src/main.ts, src/modules/transactions/dto/transfer.dto.ts
+To prevent mass-assignment attacks, type-confusion bugs, and malformed financial payloads, src/main.ts applies helmet() for HTTP security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options), enforces explicit CORS origins, and binds a global ValidationPipe configured with whitelist: true, forbidNonWhitelisted: true, and transform: true. Route parameters are validated via ParseUUIDPipe, and monetary DTO fields strictly enforce two decimal places, positive amounts, and per-transaction bounds.
+// src/main.ts
+import { NestFactory, Reflector } from '@nestjs/core';
+import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
+import helmet from 'helmet';
+import { AppModule } from './app.module';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+ 
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+ 
+  app.use(helmet()); // Enforces CSP, HSTS, X-Frame-Options, X-Content-Type-Options
+  app.enableCors({
+    origin: process.env.ALLOWED_ORIGINS?.split(',') ?? [],
+    credentials: true,
+  });
+ 
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,            // Strips undocumented properties from payload
+      forbidNonWhitelisted: true, // Rejects requests with unknown fields (HTTP 400)
+      transform: true,            // Coerces JSON payloads into typed DTO instances
+    }),
+  );
+ 
+  app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
+  app.useGlobalFilters(new AllExceptionsFilter());
+  await app.listen(process.env.PORT ?? 3000);
+}
+bootstrap();
+// src/modules/transactions/dto/transfer.dto.ts
+import {
+  IsNumber, IsPositive, Max, IsString, Length, IsUUID, IsOptional, MaxLength,
+} from 'class-validator';
+ 
+export class TransferDto {
+  @IsString()
+  @Length(10, 10)
+  counterparty_account_number: string;
+ 
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  @Max(50000.00)
+  amount: number;
+ 
+  @IsOptional()
+  @IsString()
+  @Length(4, 6)
+  mpin?: string;
+ 
+  @IsUUID('4')
+  idempotency_key: string;
+ 
+  @IsOptional()
+  @IsString()
+  @MaxLength(140)
+  note?: string;
+}
+2. Cryptographic MPIN Hashing and Brute-Force Lockout
+Implementation File: src/modules/auth/auth.service.ts
+Plaintext 4–6 digit MPINs are never persisted or written to application logs. At registration, the MPIN is combined with a server-side MPIN_PEPPER and hashed using Argon2id (memory-hard and resistant to GPU cracking) prior to storage in users.mpin_hash. During login verification, failed attempts atomically increment users.failed_login_count; on the 5th consecutive failure, users.locked_until is set 15 minutes ahead, an AUTH_LOCKOUT record is inserted into audit_logs within the same database transaction, and the API responds with HTTP 423 Locked.
+// src/modules/auth/auth.service.ts
+import * as argon2 from 'argon2';
+import { HttpException, HttpStatus, UnauthorizedException } from '@nestjs/common';
+ 
+async validateLogin(phoneNumber: string, rawMpin: string, ipAddress: string) {
+  const user = await this.prisma.user.findUnique({
+    where: { phone_number: phoneNumber },
+    include: { account: true },
+  });
+  if (!user) throw new UnauthorizedException('Invalid credentials.');
+ 
+  // 1. Block authentication if temporary lockout window is active
+  if (user.locked_until && user.locked_until > new Date()) {
+    throw new HttpException('Account temporarily locked. Try again later.', HttpStatus.LOCKED);
+  }
+ 
+  // 2. Verify peppered Argon2id MPIN hash
+  const isValid = await argon2.verify(user.mpin_hash, rawMpin + process.env.MPIN_PEPPER);
+ 
+  if (!isValid) {
+    const attempts = user.failed_login_count + 1;
+    const isLockout = attempts >= 5;
+ 
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          failed_login_count: attempts,
+          locked_until: isLockout ? new Date(Date.now() + 15 * 60 * 1000) : null,
+        },
+      }),
+      ...(isLockout
+        ? [this.prisma.auditLog.create({
+            data: {
+              user_id: user.id,
+              action: 'AUTH_LOCKOUT',
+              entity: 'user',
+              entity_id: user.id,
+              ip_address: ipAddress,
+            },
+          })]
+        : []),
+    ]);
+ 
+    if (isLockout) {
+      throw new HttpException('Too many failed attempts. Locked for 15 mins.', HttpStatus.LOCKED);
+    }
+    throw new UnauthorizedException('Invalid credentials.');
+  }
+ 
+  // 3. Reset counter on valid login and issue 15m Access Token + 7d HTTP-only Refresh Token
+  await this.prisma.user.update({
+    where: { id: user.id },
+    data: { failed_login_count: 0, locked_until: null },
+  });
+  return this.issueTokens(user);
+}
+3. Stateless JWT Authentication, RBAC, and Tenant Isolation (IDOR Prevention)
+Implementation Files: src/common/guards/jwt-auth.guard.ts, src/common/guards/roles.guard.ts, src/common/decorators/roles.decorator.ts
+Protected routes apply two stacked NestJS guards: JwtAuthGuard validates the Bearer token signature (HMAC-SHA256) and attaches the decoded claims ({ sub, phone, role, acct }) to req.user, while RolesGuard checks req.user.role against handler-level @Roles(...) metadata.
+// src/common/guards/roles.guard.ts
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from '../decorators/roles.decorator';
+ 
+@Injectable()
+export class RolesGuard implements CanActivate {
+  constructor(private reflector: Reflector) {}
+ 
+  canActivate(context: ExecutionContext): boolean {
+    const requiredRoles = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (!requiredRoles) return true;
+ 
+    const { user } = context.switchToHttp().getRequest();
+    if (!user || !requiredRoles.includes(user.role)) {
+      throw new ForbiddenException('Insufficient role permissions for this resource.');
+    }
+    return true;
+  }
+}
+To prevent Insecure Direct Object Reference (IDOR) attacks (horizontal privilege escalation), all customer-scoped service queries explicitly bind lookups to the JWT subject (e.g., where: { id: pocketId, account: { user_id: req.user.sub } }), ensuring students can never read or mutate another student's account, Goal Pockets, or transaction history. Outgoing transfers and cash-outs additionally inspect accounts.req_pin_to_withdraw and require live Argon2id MPIN re-verification whenever the flag is enabled.
+4. Atomic Concurrency, Replay Protection, and Pessimistic Row Locking
+Implementation File: src/modules/transactions/transactions.service.ts
+Balance-mutating operations protect against double-spending, network retry duplicates, and bidirectional deadlocks through three coordinated database-backed mechanisms:
+? Idempotency Enforcement: Every transfer requires a client-supplied UUID v4 idempotency_key backed by a UNIQUE constraint on transactions.idempotency_key. Duplicate network retries return the existing finalized transaction instead of debiting funds twice.
+? Deterministic Pessimistic Row Locking: Inside prisma.$transaction(), both participating account rows are locked in ascending UUID order (ORDER BY id ASC FOR UPDATE), ensuring simultaneous transfers between Account A and Account B acquire locks in identical sequence to eliminate deadlocks.
+? Atomic Spending Cap Validation: Outgoing debits lock and update spending_logs on (account_id, spend_date) inside the same transaction, rejecting any transfer where total_spent + amount > daily_cap prior to commit.
+// src/modules/transactions/transactions.service.ts (simplified atomic flow)
+async executeP2PTransfer(userId: string, dto: TransferDto) {
+  // 1. Replay protection via unique client idempotency_key
+  const existing = await this.prisma.transaction.findUnique({
+    where: { idempotency_key: dto.idempotency_key },
+  });
+  if (existing) return existing;
+ 
+  return this.prisma.$transaction(async (tx) => {
+    // 2. Acquire deterministic row locks in ascending UUID order to prevent deadlocks
+    const lockedAccounts = await tx.$queryRaw<Account[]>`
+      SELECT * FROM accounts
+      WHERE user_id = ${userId}::uuid OR account_number = ${dto.counterparty_account_number}
+      ORDER BY id ASC
+      FOR UPDATE
+    `;
+ 
+    // 3. Verify account status ('active'), req_pin_to_withdraw, balance >= amount,
+    //    and spending_logs.total_spent + amount <= daily_cap
+    // 4. Commit double-entry debit (-DR), credit (-CR), and spending_logs update atomically
+  });
+}
+5. Centralized Exception Handling and Sensitive Data Masking
+Implementation Files: src/common/filters/all-exceptions.filter.ts, src/modules/users/entities/user.entity.ts
+A global AllExceptionsFilter intercepts all NestJS HttpException instances, runtime errors, and Prisma client errors, translating database error codes into standardized RFC 7807-style JSON responses without leaking stack traces, SQL queries, or schema identifiers:
+? P2002 (Unique Constraint Violation): Mapped to HTTP 409 Conflict (e.g., duplicate phone_number, idempotency_key, or reference_code).
+? P2025 (Record Not Found): Mapped to HTTP 404 Not Found with a generic resource message.
+? Unhandled Internal Exceptions: Mapped to HTTP 500 Internal Server Error with a sanitized client message while full diagnostics are logged server-side.
+At the response serialization layer, sensitive fields (mpin_hash, failed_login_count, locked_until) are annotated with @Exclude() from class-transformer so the global ClassSerializerInterceptor strips them from all outbound API payloads.
+6. Secret Management, Encryption, and Startup Environment Validation
+Implementation File: src/config/env.schema.ts
+Sensitive credentials (DATABASE_URL, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, MPIN_PEPPER) are injected exclusively through environment variables, with .env files excluded from version control via .gitignore. At startup, @nestjs/config validates every required variable against a Joi schema so the container fails fast if any secret is missing or fails minimum length checks. All traffic is encrypted in transit via HTTPS/TLS 1.3, and PostgreSQL volumes and automated backups are encrypted at rest using AES-256.
+// src/config/env.schema.ts
+import * as Joi from 'joi';
+ 
+export const envValidationSchema = Joi.object({
+  DATABASE_URL: Joi.string().uri().required(),
+  JWT_ACCESS_SECRET: Joi.string().min(32).required(),
+  JWT_REFRESH_SECRET: Joi.string().min(32).required(),
+  MPIN_PEPPER: Joi.string().min(16).required(),
+  ALLOWED_ORIGINS: Joi.string().required(),
+});
+Summary of Implemented Security Controls
+Security Threat / RequirementImplementation MechanismFile / Database AnchorEnforcement OutcomeCredential Theft / CrackingPeppered Argon2id MPIN hashingauth.service.ts / users.mpin_hashPlaintext MPINs are never persisted or loggedBrute-Force MPIN GuessingFailure counter + 15-min lockout after 5 failsusers.failed_login_count, locked_until, audit_logsHTTP 423 Locked + AUTH_LOCKOUT audit recordUnauthorized Access / EscalationStateless HS256 JWT + RolesGuard (@Roles)jwt-auth.guard.ts, roles.guard.tsHTTP 401 (invalid JWT) / HTTP 403 (wrong role)Cross-Account Data Access (IDOR)JWT sub ownership scoping in Prisma queriesService layer (account.user_id === req.user.sub)Strict horizontal isolation across student accountsUnauthorized WithdrawalsLive Argon2id MPIN re-check on outgoing debitsaccounts.req_pin_to_withdrawBlocks transfers & cash-outs without valid MPINDouble-Spend & Race Conditionsidempotency_key + ORDER BY id ASC FOR UPDATEtransactions.service.ts, spending_logsPrevents duplicate debits, overdrafts, & deadlocksInjection & Malformed PayloadsValidationPipe (whitelist) + Prisma parameterized SQLmain.ts, *.dto.ts, Prisma ClientRejects unknown/invalid fields (HTTP 400); blocks SQLiInformation & Schema LeakageAllExceptionsFilter + @Exclude() serializerall-exceptions.filter.ts, user.entity.tsMasks Prisma codes, stack traces, & sensitive fieldsMissing / Weak SecretsJoi startup env validation + .gitignoresrc/config/env.schema.tsPrevents app boot if required secrets are missing/weak
+Planned Cloud Hosting & Tooling Justification 
+? Application & Database Hosting (Railway / Render + Managed PostgreSQL): The NestJS backend will be deployed as a containerized service on Railway (or Render Web Services) with automatic HTTPS/TLS certificate provisioning and health-check monitoring (/api/health). Compared to local server hosting, cloud PaaS guarantees 24/7 public availability for mobile client integration and live presentation demos. 
+? API Documentation Tooling (Swagger / OpenAPI 3.0 & Postman): Interactive API documentation is auto-generated from NestJS decorators (@ApiTags, @ApiOperation, @ApiBearerAuth) via @nestjs/swagger at /api/docs, complemented by an exported Postman Collection with preconfigured environment variables for automated test execution. 
+? Version Control & Database Backup Strategy: Source code and Prisma migrations are managed in GitHub using a structured Gitflow branching model (main for production releases, develop for integration, and feature/* branches requiring pull request reviews). Database durability is enforced via daily automated pg_dump logical backups retained in encrypted cloud object storage alongside point-in-time recovery (PITR) snapshots. 
+ 
+E. Testing Plan 
+The Pocketly verification strategy combines automated Jest unit/integration tests with an end-to-end (E2E) Postman test collection across four core validation suites: 
+Test Suite Category Testing Tools Scope & Expected Verification Outcomes1. CRUD & Lifecycle Functional Suite Postman + Jest Supertest Verifies student registration, 10-digit account creation, Goal Pocket CRUD (POST, GET, PATCH, DELETE), partner bank directory listing, and notification read-state toggling.2. Authentication & RBAC Security SuitePostman Runner + JwtAuthGuard Tests valid/invalid MPIN login, automatic account lockout on the 5th failed attempt (HTTP 423), expired/tampered JWT rejection (HTTP 401), and unauthorized role escalation attempts (e.g., customer calling /api/cashier/* returns HTTP 403). 3. Financial Boundary & Validation Suiteclass-validator + Domain Services Asserts rejection (HTTP 400) when transfer amount <= 0, exceeds available balance, breaches daily_cap (including external bank fee), targets a Goal Pocket before its locked_until date, or submits an expired/cancelled cashier slip. 4. Concurrency, Idempotency & ACID SuiteParallel Promise.all() E2E Scripts Fires 10 simultaneous transfer requests with identical and distinct idempotency_key values against a single account to verify that duplicate keys execute only once and concurrent debits never overdraw the balance or deadlock. III. Ethical and Professional Considerations 
+
+Because Pocketly processes personal identity records and student financial ledgers, the architecture embeds privacy-by-design and regulatory safeguards aligned with Philippine law and software engineering ethics: 
+? Compliance with the Philippine Data Privacy Act of 2012 (RA 10173): Pocketly enforces the three core statutory principles of RA 10173: (1) Transparency — users are informed of data collection purposes upon registration; (2) Legitimate Purpose — personal data is processed strictly for identity verification, transaction routing, and security auditing; and (3) Proportionality (Data Minimization) — only essential KYC attributes (full_name, phone_number, and optional email) are collected, avoiding intrusive collection of biometric, residential, or academic records. 
+? Account Confidentiality & Tenant Isolation: Strict JWT claim scoping ensures horizontal privilege isolation: students can never enumerate or inspect another student's balance, Goal Pockets, or transaction history. Sensitive fields (mpin_hash, failed_login_count) are excluded from all serialized API responses via NestJS ClassSerializerInterceptor (@Exclude()). 
+? Ledger Immutability, Non-Repudiation & BSP Cybersecurity Alignment: In alignment with Bangko Sentral ng Pilipinas (BSP) electronic banking guidelines on auditability, the transactions and audit_logs tables are strictly append-only. No API endpoint exposes UPDATE or DELETE operations on financial ledger rows; corrections require an explicit compensating reversal entry ('reversed'), preserving a complete forensic trail with actor UUIDs and client IP addresses. 
+? Open-Source Software (OSS) Licensing Compliance: All framework and library dependencies— including NestJS (MIT License), Prisma ORM (Apache-2.0 License), PostgreSQL (PostgreSQL License), class-validator (MIT), and Argon2 (MIT)—use permissive open-source licenses with zero proprietary or GPL copyleft conflicts. 
+IV. Midterm Progress Report 
+
+Design Completed and Decisions Made 
+? Database schema (ERD) - Fully mapped and structured the 10-table 3NF PostgreSQL relational schema, defining surrogate UUID primary keys, exact decimal types (NUMERIC(12,2)), and strict foreign key constraints across all core entities.  
+? System Architecture - Established the NestJS 11-module service-oriented architecture (SOA) layout, separating controllers, services, Prisma persistence, and DTO validation pipes.  
+? API Design - Mapped out 30 RESTful endpoints covering full CRUD operations, coupled with a 3-role permission matrix (customer, cashier, admin) and JWT authentication flows.  
+Challenges Encountered and Design Solutions 
+? Challenge 1 — Nullable Counterparty Check Constraint
+The Issue: A standard SQL check rule (account_id <> counterparty_account_id) broke single-party transactions like cash-ins where the counterparty is NULL.
+The Solution: Updated the rule to explicitly allow null values: CHECK (counterparty_account_id IS NULL OR account_id <> counterparty_account_id).
+ 
+? Challenge 2 — Daily Spending Cap Concurrency  
+The Issue: Calculating daily totals on the fly using SUM() queries risked race conditions and cap bypasses under heavy simultaneous requests.
+The Solution: Created a dedicated spending_logs table with a unique daily key to safely track and enforce spending limits.
+ 
+? Challenge 3 — Double-Entry Ledger Uniqueness & Deadlocks  
+The Issue: Generating dual rows for transfers (one debit, one credit) caused reference collisions and database lockups during simultaneous requests.
+The Solution: Added clear suffixes (-DR and -CR) to reference numbers and enforced a strict locking order (ORDER BY id ASC FOR UPDATE).
+Team Contributions & Design Status 
+? Earl Kirby C. Corvera (Database & Core Ledger Architect): Designed the 10-table 3NF PostgreSQL schema and physical ERD, authored the Prisma schema and SQL check constraints, specified the double-entry transaction and spending cap persistence logic, and compiled the complete Data Dictionary. 
+? Cholo E. Magbaril (API, Security & Documentation Lead): Designed the 30 RESTful API endpoints and DTO validation contracts, formulated the JWT/MPIN authentication and 3-role RBAC permission strategy, authored the security, testing, and RA 10173 compliance specifications, and structured the documentation. 
+Design Item Status Notes Use Case, Objectives & Scope Definition Done Completed in Section I (aligned with student micro-banking domain) System Architecture & Modular Folder Structure Done Completed in Section II.A (NestJS 11-module SOA & Architecture Diagram) Physical ERD & 3NF Schema Normalization Done Completed in Section II.A & II.B (10 entities synchronized in Figure 1) PostgreSQL 16 Data Dictionary Done Completed in Section II.B (all 10 tables, keys, types, & CHECK rules) RESTful API Routes, CRUD & Sample Payloads Done Completed in Section II.C (30 endpoints covering full CRUD + JSON payloads) Authentication (JWT/MPIN) & RBAC Strategy Done Completed in Section II.C.2 (Customer, Cashier, Admin role matrix) Security Implementation, Cloud Deployment & Testing PlansDone Completed in Sections II.D & II.E (defense-in-depth pipeline, NestJS guards/pipes, Railway/Render, Swagger, Postman suites)Ethical & Legal Compliance (RA 10173) Done Completed in Section III (Data Privacy Act & OSS license verification) GitHub Repository & Prisma Scaffold Setup Done Initialized repository structure, .env.example, and schema.prisma draft V. Remaining Work and Plan for Final 
+
+In accordance with the course's Midterm-to-Final progression guide, the following implementation milestones are scheduled to build, test, document, and deploy the working Pocketly API for the Final defense: 
+Final Implementation Task Responsible Member Target Date 1. Database Implementation, Prisma Migrations & Seeders (Users, Partner Banks, Demo Accounts)Earl Kirby C. Corvera Nov 2, 2026 (Finals Week 1) 2. NestJS Core Architecture, Global ValidationPipe, RFC 7807 Exception Filter & PrismaServiceCholo Magbaril Nov 5, 2026 (Finals Week 1) 3. Auth Module Implementation (Phone/MPIN Registration, Argon2id Hashing, Lockout & JWT Guards)Cholo Magbaril Nov 11, 2026 (Finals Week 2) 4. Accounts & Spending Logs Modules (Balance Inquiry, Daily Cap Config & Security Toggles)Earl Kirby C. Corvera Nov 14, 2026 (Finals Week 2) 5. Goal Pockets Full CRUD & Time-Lock Deposit/Withdrawal Reallocation Handlers Earl Kirby C. Corvera Nov 20, 2026 (Finals Week 3) 6. Atomic Double-Entry P2P Transfers with Idempotency Key & Daily Cap EnforcementEarl Kirby C. Corvera Nov 25, 2026 (Finals Week 3) 7. Over-the-Counter Cashier Cash Request Slips (CRUD, Expiry Check & Cashier Approval)Cholo Magbaril Dec 1, 2026 (Finals Week 4) 8. Partner Banks Admin CRUD, External Transfers Simulation, Notifications & Audit Log InterceptorsCholo Magbaril Dec 5, 2026 (Finals Week 4) 9. Complete Swagger/OpenAPI Annotations & Automated Postman E2E / Concurrency Test SuitesEarl Kirby C. Corvera & Cholo Magbaril Dec 10, 2026 (Finals Week 5) 10. Production Cloud Deployment (Railway/Render + Managed PostgreSQL with SSL & Backup Cron)Earl Kirby C. Corvera & Cholo Magbaril Dec 14, 2026 (Finals Week 5)  
+
+Appendix 
+GitHub Project Repository (Documentation & Prisma Scaffold): [Insert GitHub Repository URL]
+High-Resolution ERD & Prisma Schema Exports: [Insert Link or Repository Path, e.g., /prisma/schema.prisma & /docs/erd.png]
+OpenAPI / Postman Documentation Workspace: [Insert Swagger UI / Postman Collection URL]
+Caraga State University – CCIS  |  ITE 18 Midterm Backend Specification (SmartSaver) 
+
+Caraga State University – CCIS  |  ITE 18 Midterm Backend Specification (SmartSaver) 
+
+SmartSaver Backend Specification (Corvera & Magbaril   |   Page 10 
+
+SmartSaver Backend Specification (Corvera & Magbaril   |   Page 10 
+
+Caraga State University – CCIS  |  ITE 18 Midterm Backend Specification (SmartSaver) 
+
+SmartSaver Backend Specification (Corvera & Magbaril   |   Page 10 
+

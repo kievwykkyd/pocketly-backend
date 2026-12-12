@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pocketly-postgres
+    restart: unless-stopped
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_USER: pocketly
+      POSTGRES_PASSWORD: pocketly_dev_password
+      POSTGRES_DB: pocketly
+    volumes:
+      - pocketly_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pocketly -d pocketly']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pocketly_pgdata:
