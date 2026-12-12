@@ -1,0 +1,1068 @@
+{
+  "info": {
+    "_postman_id": "a7e2c110-4b88-4c55-9d2a-11f3c89a0001",
+    "name": "Pocketly Student Micro-Banking API (30 Endpoints)",
+    "description": "Complete Postman v2.1 collection covering all 30 RESTful endpoints of the Pocketly Student Digital Micro-Banking & Financial Management API.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01. Health",
+      "item": [
+        {
+          "name": "GET /api/health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Database connected', () => pm.expect(pm.response.json().data.database).to.eql('connected'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/health",
+              "host": ["{{base_url}}"],
+              "path": ["api", "health"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Auth",
+      "item": [
+        {
+          "name": "POST /api/auth/register",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const suffix = String(Math.floor(1000000 + Math.random() * 9000000));",
+                  "pm.variables.set('demo_phone', '+63917' + suffix);",
+                  "pm.variables.set('demo_email', 'student.' + suffix + '@pocketly.ph');"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Issued access_token and 10-digit account', () => {",
+                  "  pm.expect(body.data.access_token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.data.account.account_number).to.match(/^\\d{10}$/);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{demo_phone}}\",\n  \"email\": \"{{demo_email}}\",\n  \"full_name\": \"Alex Rivera\",\n  \"mpin\": \"1234\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/auth/login (Cashier)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const token = body.data && body.data.access_token;",
+                  "pm.test('Cashier access_token captured', () => pm.expect(token).to.be.a('string').and.not.empty);",
+                  "pm.environment.set('cashier_token', token);",
+                  "pm.collectionVariables.set('cashier_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{cashier_phone}}\",\n  \"mpin\": \"{{cashier_mpin}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/auth/login (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const token = body.data && body.data.access_token;",
+                  "pm.test('Admin access_token captured', () => pm.expect(token).to.be.a('string').and.not.empty);",
+                  "pm.environment.set('admin_token', token);",
+                  "pm.collectionVariables.set('admin_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{admin_phone}}\",\n  \"mpin\": \"{{admin_mpin}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/auth/login (Student)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const token = body.data && body.data.access_token;",
+                  "pm.test('Student access_token captured', () => pm.expect(token).to.be.a('string').and.not.empty);",
+                  "pm.environment.set('access_token', token);",
+                  "pm.collectionVariables.set('access_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{student1_phone}}\",\n  \"mpin\": \"{{student1_mpin}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/auth/refresh",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const token = body.data && body.data.access_token;",
+                  "pm.test('Refreshed access_token captured', () => pm.expect(token).to.be.a('string').and.not.empty);",
+                  "pm.environment.set('access_token', token);",
+                  "pm.collectionVariables.set('access_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/auth/refresh",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "refresh"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Users",
+      "item": [
+        {
+          "name": "GET /api/users/me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('mpin_hash excluded', () => pm.expect(body.data.mpin_hash).to.be.undefined);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/users/me",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "me"]
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/users/me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Juan A. Dela Cruz\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/users/me",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "me"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Accounts",
+      "item": [
+        {
+          "name": "GET /api/accounts/me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('student_account_id', body.data.id);",
+                  "pm.collectionVariables.set('student_account_id', body.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/accounts/me",
+              "host": ["{{base_url}}"],
+              "path": ["api", "accounts", "me"]
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/accounts/me/daily-cap",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"daily_cap\": 1000.00\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/accounts/me/daily-cap",
+              "host": ["{{base_url}}"],
+              "path": ["api", "accounts", "me", "daily-cap"]
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/accounts/me/security-settings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"req_pin_to_withdraw\": true,\n  \"mpin\": \"{{student1_mpin}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/accounts/me/security-settings",
+              "host": ["{{base_url}}"],
+              "path": ["api", "accounts", "me", "security-settings"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Goal Pockets",
+      "item": [
+        {
+          "name": "POST /api/pockets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const id = pm.response.json().data.id;",
+                  "pm.environment.set('pocket_id', id);",
+                  "pm.collectionVariables.set('pocket_id', id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Emergency Fund {{$timestamp}}\",\n  \"target_amount\": 3000.00\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/pockets",
+              "host": ["{{base_url}}"],
+              "path": ["api", "pockets"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/pockets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/pockets",
+              "host": ["{{base_url}}"],
+              "path": ["api", "pockets"]
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/pockets/:id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Medical Emergency {{$timestamp}}\",\n  \"target_amount\": 3500.00\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/pockets/{{pocket_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "pockets", "{{pocket_id}}"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/pockets/:id/deposit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 201 Created', () => pm.response.to.have.status(201));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 250.00,\n  \"note\": \"Weekly allocation\",\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/pockets/{{pocket_id}}/deposit",
+              "host": ["{{base_url}}"],
+              "path": ["api", "pockets", "{{pocket_id}}", "deposit"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/pockets/:id/withdraw",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 201 Created', () => pm.response.to.have.status(201));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 250.00,\n  \"note\": \"Return to main balance\",\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/pockets/{{pocket_id}}/withdraw",
+              "host": ["{{base_url}}"],
+              "path": ["api", "pockets", "{{pocket_id}}", "withdraw"]
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/pockets/:id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/pockets/{{pocket_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "pockets", "{{pocket_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Transactions & Spending Logs",
+      "item": [
+        {
+          "name": "POST /api/transactions/transfer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 201 Created', () => pm.response.to.have.status(201));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"counterparty_account_number\": \"{{student2_account_number}}\",\n  \"amount\": 150.00,\n  \"mpin\": \"{{student1_mpin}}\",\n  \"idempotency_key\": \"{{$guid}}\",\n  \"note\": \"Midterm group snack\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/transactions/transfer",
+              "host": ["{{base_url}}"],
+              "path": ["api", "transactions", "transfer"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/transactions/history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/transactions/history?page=1&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["api", "transactions", "history"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /api/spending-logs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/spending-logs",
+              "host": ["{{base_url}}"],
+              "path": ["api", "spending-logs"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Cash Requests & Cashier",
+      "item": [
+        {
+          "name": "POST /api/cash-requests (Cash-In Slip)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('reference_code', body.data.reference_code);",
+                  "pm.collectionVariables.set('reference_code', body.data.reference_code);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"cash_in\",\n  \"amount\": 500.00\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/cash-requests",
+              "host": ["{{base_url}}"],
+              "path": ["api", "cash-requests"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/cash-requests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/cash-requests?page=1&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["api", "cash-requests"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /api/cashier/cash-requests/process",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Slip completed', () => pm.expect(body.data.cash_request.status).to.eql('completed'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{cashier_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference_code\": \"{{reference_code}}\",\n  \"action\": \"approve\",\n  \"note\": \"Verified at campus counter\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/cashier/cash-requests/process",
+              "host": ["{{base_url}}"],
+              "path": ["api", "cashier", "cash-requests", "process"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/cash-requests (Pending Slip to Cancel)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('cash_request_id', body.data.id);",
+                  "pm.collectionVariables.set('cash_request_id', body.data.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"cash_in\",\n  \"amount\": 100.00\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/cash-requests",
+              "host": ["{{base_url}}"],
+              "path": ["api", "cash-requests"]
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/cash-requests/:id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Slip cancelled', () => pm.expect(pm.response.json().data.status).to.eql('cancelled'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/cash-requests/{{cash_request_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "cash-requests", "{{cash_request_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Partner Banks & External Transfers",
+      "item": [
+        {
+          "name": "GET /api/partner-banks",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.length > 0) {",
+                  "  pm.environment.set('partner_bank_id', body.data[0].id);",
+                  "  pm.collectionVariables.set('partner_bank_id', body.data[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/partner-banks",
+              "host": ["{{base_url}}"],
+              "path": ["api", "partner-banks"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/external-transfers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 201 Created', () => pm.response.to.have.status(201));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"partner_bank_id\": \"{{partner_bank_id}}\",\n  \"recipient_account_no\": \"001234567890\",\n  \"recipient_name\": \"Pedro Penduko\",\n  \"amount\": 100.00,\n  \"mpin\": \"{{student1_mpin}}\",\n  \"idempotency_key\": \"{{$guid}}\",\n  \"note\": \"Dormitory deposit\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/external-transfers",
+              "host": ["{{base_url}}"],
+              "path": ["api", "external-transfers"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. Notifications",
+      "item": [
+        {
+          "name": "GET /api/notifications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const items = (body && body.data && Array.isArray(body.data.items)) ? body.data.items : [];",
+                  "pm.test('Notifications list is non-empty', () => pm.expect(items.length).to.be.above(0));",
+                  "if (items.length > 0 && items[0].id) {",
+                  "  pm.environment.set('notificationId', items[0].id);",
+                  "  pm.collectionVariables.set('notificationId', items[0].id);",
+                  "  pm.environment.set('notification_id', items[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/notifications?page=1&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/notifications/:id/read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Notification marked read', () => pm.expect(pm.response.json().data.is_read).to.eql(true));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/notifications/{{notificationId}}/read",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications", "{{notificationId}}", "read"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Admin",
+      "item": [
+        {
+          "name": "POST /api/admin/partner-banks",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const code = 'PB' + String(Math.floor(1000 + Math.random() * 9000));",
+                  "pm.variables.set('demo_bank_code', code);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const id = pm.response.json().data.id;",
+                  "pm.environment.set('admin_partner_bank_id', id);",
+                  "pm.collectionVariables.set('admin_partner_bank_id', id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Demo Partner Bank {{demo_bank_code}}\",\n  \"code\": \"{{demo_bank_code}}\",\n  \"fee\": 10.00,\n  \"is_active\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/partner-banks",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "partner-banks"]
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/admin/partner-banks/:id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fee\": 12.00,\n  \"is_active\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/partner-banks/{{admin_partner_bank_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "partner-banks", "{{admin_partner_bank_id}}"]
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/admin/accounts/:id/status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"active\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/accounts/{{student_account_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "accounts", "{{student_account_id}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/admin/audit-logs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/admin/audit-logs?page=1&limit=20",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "audit-logs"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
