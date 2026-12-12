@@ -1,0 +1,46 @@
+import { envValidationSchema } from './env.schema';
+
+describe('envValidationSchema', () => {
+  const validEnv = {
+    NODE_ENV: 'development',
+    PORT: 3000,
+    DATABASE_URL: 'postgresql://pocketly:secret@localhost:5432/pocketly',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    MPIN_PEPPER: 'c'.repeat(16),
+    ALLOWED_ORIGINS: 'http://localhost:3000',
+  };
+
+  it('accepts valid environment configuration', () => {
+    const { error, value } = envValidationSchema.validate(validEnv);
+    expect(error).toBeUndefined();
+    expect(value.PORT).toBe(3000);
+  });
+
+  it('rejects JWT secrets shorter than 32 characters', () => {
+    const { error } = envValidationSchema.validate({
+      ...validEnv,
+      JWT_ACCESS_SECRET: 'too-short',
+    });
+    expect(error).toBeDefined();
+    expect(error?.message).toContain('JWT_ACCESS_SECRET');
+  });
+
+  it('rejects MPIN_PEPPER shorter than 16 characters', () => {
+    const { error } = envValidationSchema.validate({
+      ...validEnv,
+      MPIN_PEPPER: 'short-pepper',
+    });
+    expect(error).toBeDefined();
+    expect(error?.message).toContain('MPIN_PEPPER');
+  });
+
+  it('rejects missing ALLOWED_ORIGINS or DATABASE_URL', () => {
+    const { error } = envValidationSchema.validate({
+      ...validEnv,
+      ALLOWED_ORIGINS: undefined,
+      DATABASE_URL: undefined,
+    });
+    expect(error).toBeDefined();
+  });
+});
