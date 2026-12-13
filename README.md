@@ -136,7 +136,7 @@ npm run test:e2e
 
 ## Project Team
 
-**Course:** ITE 18 – Application Development and Emerging Technologies (CKEM1)  
+**Course:** ITE 18 – Application Development and Emerging Technologies (CSDELM2)  
 **Institution:** Caraga State University — College of Computing and Information Sciences (CSU-CCIS)  
 **Instructor:** Glaciel A. Araneta
 
