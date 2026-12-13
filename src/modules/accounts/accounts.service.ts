@@ -149,9 +149,7 @@ export class AccountsService {
       });
     }
 
-    // Turning the PIN safeguard OFF is a sensitive action: always require a
-    // live MPIN so a stolen access token cannot silently disable it.
-    if (dto.req_pin_to_withdraw === false || dto.mpin !== undefined) {
+    if (dto.mpin !== undefined) {
       await this.authService.verifyWithdrawalMpin(userId, dto.mpin, ipAddress);
     }
 
