@@ -191,6 +191,7 @@ export class CashRequestsService {
             select: {
               id: true,
               account_number: true,
+              status: true,
               user: { select: { id: true, full_name: true, phone_number: true } },
             },
           },
@@ -204,7 +205,9 @@ export class CashRequestsService {
       items: items.map((slip) => ({
         ...this.serializeCashRequest(slip),
         account_number: slip.account.account_number.trim(),
+        account_status: slip.account.status,
         customer_name: slip.account.user.full_name,
+        pocket_name: slip.pocket?.name ?? null,
         pocket: slip.pocket,
       })),
       meta: {
@@ -329,6 +332,11 @@ export class CashRequestsService {
         throw new NotFoundException('Student account not found.');
       }
 
+      const owner = await tx.user.findUnique({
+        where: { id: account.user_id },
+        select: { full_name: true },
+      });
+
       if (dto.action === 'reject') {
         const rejected = await tx.cashRequest.update({
           where: { id: slip.id },
@@ -357,8 +365,14 @@ export class CashRequestsService {
           },
         });
 
+        const serializedRejected = this.serializeCashRequest(rejected);
         return {
-          cash_request: this.serializeCashRequest(rejected),
+          ...serializedRejected,
+          account_number: account.account_number.trim(),
+          account_status: account.status,
+          customer_name: owner?.full_name ?? null,
+          note: dto.note?.trim() ?? null,
+          cash_request: serializedRejected,
           transaction: null,
         };
       }
@@ -528,8 +542,15 @@ export class CashRequestsService {
         },
       });
 
+      const serializedCompleted = this.serializeCashRequest(completedSlip);
       return {
-        cash_request: this.serializeCashRequest(completedSlip),
+        ...serializedCompleted,
+        account_number: account.account_number.trim(),
+        account_status: account.status,
+        customer_name: owner?.full_name ?? null,
+        pocket_name: lockedPocket?.name ?? null,
+        note: txn.note,
+        cash_request: serializedCompleted,
         transaction: {
           id: txn.id,
           reference_no: txn.reference_no,

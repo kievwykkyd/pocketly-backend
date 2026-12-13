@@ -15,10 +15,16 @@ export class AuditLogsService {
 
     const where: Prisma.AuditLogWhereInput = {};
     if (query.action) {
-      where.action = query.action.trim();
+      where.action = {
+        contains: query.action.trim(),
+        mode: 'insensitive',
+      };
     }
     if (query.entity) {
-      where.entity = query.entity.trim();
+      where.entity = {
+        equals: query.entity.trim(),
+        mode: 'insensitive',
+      };
     }
     if (query.user_id) {
       where.user_id = query.user_id;
