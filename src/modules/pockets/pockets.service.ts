@@ -105,6 +105,9 @@ export class PocketsService {
         account: {
           user_id: userId,
         },
+        status: {
+          not: 'closed',
+        },
       },
       orderBy: { created_at: 'desc' },
     });

@@ -274,7 +274,11 @@ export class TransactionsService {
         include: {
           pocket: { select: { id: true, name: true } },
           counterparty_account: {
-            select: { id: true, account_number: true },
+            select: {
+              id: true,
+              account_number: true,
+              user: { select: { full_name: true } },
+            },
           },
           external_transfer: {
             select: {
@@ -298,6 +302,10 @@ export class TransactionsService {
         pocket_id: txn.pocket_id,
         pocket: txn.pocket,
         counterparty_account_id: txn.counterparty_account_id,
+        counterparty_account_number: txn.counterparty_account
+          ? txn.counterparty_account.account_number.trim()
+          : null,
+        counterparty_name: txn.counterparty_account?.user.full_name ?? null,
         counterparty_account: txn.counterparty_account
           ? {
               id: txn.counterparty_account.id,
@@ -313,6 +321,13 @@ export class TransactionsService {
         reference_no: txn.reference_no,
         note: txn.note,
         status: txn.status,
+        partner_bank_id: txn.external_transfer?.partner_bank.id ?? null,
+        recipient_account_no:
+          txn.external_transfer?.recipient_account_no ?? null,
+        recipient_name: txn.external_transfer?.recipient_name ?? null,
+        fee: txn.external_transfer
+          ? toMoneyNumber(txn.external_transfer.fee)
+          : null,
         external_transfer: txn.external_transfer
           ? {
               ...txn.external_transfer,

@@ -206,11 +206,11 @@ describe('Suite 2: Auth, RBAC, 423 Lockout, IDOR & Validation (e2e)', () => {
 
     const s1 = await loginAs(app, ctx.student1.phone, ctx.student1.mpin);
 
-    // Turning req_pin_to_withdraw OFF without MPIN -> 401
+    // Supplying an invalid MPIN when updating security settings -> 401
     await request(app.getHttpServer())
       .patch('/api/accounts/me/security-settings')
       .set('Authorization', `Bearer ${s1.accessToken}`)
-      .send({ req_pin_to_withdraw: false })
+      .send({ req_pin_to_withdraw: false, mpin: '9999' })
       .expect(401);
 
     // Outgoing P2P, external transfer, and cash-out without MPIN when req_pin_to_withdraw=true -> 401

@@ -68,8 +68,8 @@ export async function resetAndSeedTestDb(
 
   const pepper = process.env.MPIN_PEPPER!;
   const [adminHash, cashierHash, studentHash] = await Promise.all([
-    argon2.hash('123456' + pepper, { type: argon2.argon2id }),
-    argon2.hash('123456' + pepper, { type: argon2.argon2id }),
+    argon2.hash('1234' + pepper, { type: argon2.argon2id }),
+    argon2.hash('1234' + pepper, { type: argon2.argon2id }),
     argon2.hash('1234' + pepper, { type: argon2.argon2id }),
   ]);
 
@@ -175,8 +175,8 @@ export async function resetAndSeedTestDb(
   ]);
 
   return {
-    admin: { id: admin.id, phone: admin.phone_number, mpin: '123456' },
-    cashier: { id: cashier.id, phone: cashier.phone_number, mpin: '123456' },
+    admin: { id: admin.id, phone: admin.phone_number, mpin: '1234' },
+    cashier: { id: cashier.id, phone: cashier.phone_number, mpin: '1234' },
     student1: {
       userId: student1.id,
       accountId: account1.id,

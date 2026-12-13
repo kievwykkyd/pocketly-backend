@@ -23,8 +23,8 @@ async function hashMpin(rawMpin: string, pepper: string): Promise<string> {
 async function main() {
   const pepper = getPepper();
 
-  const adminMpinHash = await hashMpin('123456', pepper);
-  const cashierMpinHash = await hashMpin('123456', pepper);
+  const adminMpinHash = await hashMpin('1234', pepper);
+  const cashierMpinHash = await hashMpin('1234', pepper);
   const studentMpinHash = await hashMpin('1234', pepper);
 
   // 1. Seed System Admin
@@ -32,9 +32,12 @@ async function main() {
     where: { phone_number: '+639170000001' },
     update: {
       email: 'admin@pocketly.ph',
+      mpin_hash: adminMpinHash,
       full_name: 'Pocketly System Admin',
       role: 'admin',
       status: 'active',
+      failed_login_count: 0,
+      locked_until: null,
     },
     create: {
       phone_number: '+639170000001',
@@ -51,9 +54,12 @@ async function main() {
     where: { phone_number: '+639170000002' },
     update: {
       email: 'cashier@pocketly.ph',
+      mpin_hash: cashierMpinHash,
       full_name: 'Campus Teller Cashier',
       role: 'cashier',
       status: 'active',
+      failed_login_count: 0,
+      locked_until: null,
     },
     create: {
       phone_number: '+639170000002',
