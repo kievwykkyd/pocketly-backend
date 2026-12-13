@@ -149,21 +149,31 @@ export class PocketsService {
       });
     }
 
-    let nextLockedUntil: Date | undefined;
+    let nextLockedUntil: Date | null | undefined;
     if (dto.locked_until !== undefined) {
-      const requestedDate = parseDateOnly(dto.locked_until);
       const today = getTodayDateOnly();
-      if (
-        pocket.locked_until &&
-        pocket.locked_until > today &&
-        requestedDate < pocket.locked_until
-      ) {
-        throw new BadRequestException({
-          error: 'LOCK_DATE_CANNOT_BE_SHORTENED',
-          message: `Goal Pocket lock date cannot be shortened before ${formatDateOnly(pocket.locked_until)}.`,
-        });
+      if (!dto.locked_until) {
+        if (pocket.locked_until && pocket.locked_until > today) {
+          throw new BadRequestException({
+            error: 'LOCK_DATE_CANNOT_BE_SHORTENED',
+            message: `Goal Pocket lock date cannot be shortened before ${formatDateOnly(pocket.locked_until)}.`,
+          });
+        }
+        nextLockedUntil = null;
+      } else {
+        const requestedDate = parseDateOnly(dto.locked_until);
+        if (
+          pocket.locked_until &&
+          pocket.locked_until > today &&
+          requestedDate < pocket.locked_until
+        ) {
+          throw new BadRequestException({
+            error: 'LOCK_DATE_CANNOT_BE_SHORTENED',
+            message: `Goal Pocket lock date cannot be shortened before ${formatDateOnly(pocket.locked_until)}.`,
+          });
+        }
+        nextLockedUntil = requestedDate;
       }
-      nextLockedUntil = requestedDate;
     }
 
     const nextTarget =
