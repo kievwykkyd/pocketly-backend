@@ -122,10 +122,12 @@ export class AuthController {
   }
 
   private setRefreshCookie(res: Response, refreshToken: string): void {
+    const isProd = this.appCfg.nodeEnv === 'production';
+
     res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, {
       httpOnly: true,
-      secure: this.appCfg.nodeEnv === 'production',
-      sameSite: 'strict',
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
       path: '/api/auth',
       maxAge: REFRESH_COOKIE_MAX_AGE_MS,
     });
