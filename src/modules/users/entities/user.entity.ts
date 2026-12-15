@@ -36,10 +36,17 @@ export class UserEntity {
   updated_at: Date;
 
   @ApiPropertyOptional({ nullable: true })
+  account_status?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  frozen_until?: Date | null;
+
+  @ApiPropertyOptional({ nullable: true })
   account?: {
     id: string;
     account_number: string;
     status: string;
+    frozen_until?: Date | null;
   } | null;
 
   constructor(partial: Partial<UserEntity>) {

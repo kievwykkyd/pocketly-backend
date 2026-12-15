@@ -200,6 +200,7 @@ export class TransactionsService {
           data: {
             user_id: recipient.user_id,
             type: 'transfer_received',
+            reference_code: creditRef,
             message: `You received PHP ${amount.toFixed(2)} from account ${sender.account_number.trim()} (Ref: ${creditRef}).`,
           },
         });

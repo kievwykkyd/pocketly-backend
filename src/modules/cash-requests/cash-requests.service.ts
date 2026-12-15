@@ -351,6 +351,8 @@ export class CashRequestsService {
           data: {
             user_id: account.user_id,
             type: 'slip_processed',
+            reference_code: slip.reference_code,
+            pocket_id: slip.pocket_id ?? null,
             message: `Your ${slip.type.replace('_', '-')} request (${slip.reference_code}) for PHP ${toDecimal(slip.amount).toFixed(2)} was rejected by the cashier.`,
           },
         });
@@ -518,6 +520,8 @@ export class CashRequestsService {
         data: {
           user_id: account.user_id,
           type: 'slip_processed',
+          reference_code: slip.reference_code,
+          pocket_id: lockedPocket?.id ?? null,
           message: `Your ${slip.type.replace('_', '-')} request (${slip.reference_code}) for PHP ${amount.toFixed(2)} has been completed (Ref: ${txn.reference_no}).`,
         },
       });
@@ -527,6 +531,7 @@ export class CashRequestsService {
           data: {
             user_id: account.user_id,
             type: 'pocket_goal_hit',
+            pocket_id: lockedPocket.id,
             message: `Congratulations! Your Goal Pocket "${lockedPocket.name}" reached its PHP ${toDecimal(lockedPocket.target_amount).toFixed(2)} target.`,
           },
         });

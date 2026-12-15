@@ -12,4 +12,7 @@ export const envValidationSchema = Joi.object({
   JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
   MPIN_PEPPER: Joi.string().min(16).required(),
   ALLOWED_ORIGINS: Joi.string().required(),
+  DEMO_OTP_CODE: Joi.string()
+    .pattern(/^\d{6}$/)
+    .default('123456'),
 });

@@ -27,10 +27,11 @@ export function configureApp(app: INestApplication): void {
       if (!origin || allowedOrigins.includes(origin)) {
         callback(null, true);
       } else {
-        callback(new Error('Origin not allowed by CORS policy.'));
+        callback(null, false);
       }
     },
     credentials: true,
+    exposedHeaders: ['Retry-After'],
   });
 
   app.useGlobalPipes(

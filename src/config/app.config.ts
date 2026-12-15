@@ -8,4 +8,5 @@ export default registerAs('app', () => ({
     .map((origin) => origin.trim())
     .filter(Boolean),
   mpinPepper: process.env.MPIN_PEPPER!,
+  demoOtpCode: process.env.DEMO_OTP_CODE ?? '123456',
 }));

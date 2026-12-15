@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "a7e2c110-4b88-4c55-9d2a-11f3c89a0001",
-    "name": "Pocketly Student Micro-Banking API (30 Endpoints)",
-    "description": "Complete Postman v2.1 collection covering all 30 RESTful endpoints of the Pocketly Student Digital Micro-Banking & Financial Management API.",
+    "name": "Pocketly Student Micro-Banking API (37 Endpoints)",
+    "description": "Complete Postman v2.1 collection covering all 37 RESTful endpoints of the Pocketly Student Digital Micro-Banking & Financial Management API.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1059,6 +1059,210 @@
                 { "key": "page", "value": "1" },
                 { "key": "limit", "value": "20" }
               ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Support Requests",
+      "item": [
+        {
+          "name": "POST /api/support-requests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const id = pm.response.json().data.id;",
+                  "pm.environment.set('support_request_id', id);",
+                  "pm.collectionVariables.set('support_request_id', id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"general\",\n  \"topic\": \"cash_in\",\n  \"message\": \"Checking status of my recent campus cash-in slip.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/support-requests",
+              "host": ["{{base_url}}"],
+              "path": ["api", "support-requests"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/support-requests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/support-requests?limit=50",
+              "host": ["{{base_url}}"],
+              "path": ["api", "support-requests"],
+              "query": [{ "key": "limit", "value": "50" }]
+            }
+          }
+        },
+        {
+          "name": "GET /api/admin/support-requests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/admin/support-requests?status=pending",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "support-requests"],
+              "query": [{ "key": "status", "value": "pending" }]
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/admin/support-requests/:id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Ticket resolved', () => pm.expect(pm.response.json().data.status).to.eql('resolved'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"resolved\",\n  \"resolution_note\": \"Verified slip status and confirmed balance credited.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/support-requests/{{support_request_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "support-requests", "{{support_request_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Auth OTP, Reset MPIN & Logout",
+      "item": [
+        {
+          "name": "POST /api/auth/verify-otp",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const tok = pm.response.json().data.verification_token;",
+                  "pm.environment.set('verification_token', tok);",
+                  "pm.collectionVariables.set('verification_token', tok);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{student1_phone}}\",\n  \"code\": \"123456\",\n  \"purpose\": \"forgot_mpin\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/verify-otp",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "verify-otp"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/auth/reset-mpin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{student1_phone}}\",\n  \"code\": \"123456\",\n  \"verification_token\": \"{{verification_token}}\",\n  \"new_mpin\": \"{{student1_mpin}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/reset-mpin",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "reset-mpin"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/auth/logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/auth/logout",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "logout"]
             }
           }
         }

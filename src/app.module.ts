@@ -17,6 +17,7 @@ import { PartnerBanksModule } from './modules/partner-banks/partner-banks.module
 import { PocketsModule } from './modules/pockets/pockets.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { SpendingLogsModule } from './modules/spending-logs/spending-logs.module';
+import { SupportRequestsModule } from './modules/support-requests/support-requests.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -43,6 +44,7 @@ import { UsersModule } from './modules/users/users.module';
     ExternalTransfersModule,
     NotificationsModule,
     AuditLogsModule,
+    SupportRequestsModule,
   ],
   providers: [
     {

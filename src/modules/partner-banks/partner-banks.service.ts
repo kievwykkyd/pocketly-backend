@@ -25,10 +25,9 @@ export class PartnerBanksService {
     };
   }
 
-  async findAll(user: JwtPayload, includeInactive = false) {
-    const showAll = user.role === 'admin' && includeInactive;
+  async findAll(_user: JwtPayload, includeInactive = false) {
     const banks = await this.prisma.partnerBank.findMany({
-      where: showAll ? {} : { is_active: true },
+      where: includeInactive ? {} : { is_active: true },
       orderBy: { name: 'asc' },
     });
     return banks.map((b) => this.serializeBank(b));

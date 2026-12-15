@@ -26,6 +26,7 @@ export class UsersService {
             id: true,
             account_number: true,
             status: true,
+            frozen_until: true,
           },
         },
       },
@@ -38,6 +39,8 @@ export class UsersService {
     const { account, ...userFields } = user;
     return new UserEntity({
       ...userFields,
+      account_status: account?.status ?? null,
+      frozen_until: account?.frozen_until ?? null,
       account: account ?? null,
     });
   }

@@ -97,6 +97,11 @@ export class SpendingLogsService {
 
     const remainingDailyCap = dailyCap.minus(projectedSpent);
     const capReached = projectedSpent.equals(dailyCap);
+    const warningThreshold = dailyCap.times(new Prisma.Decimal('0.80'));
+    const crossedWarning =
+      !capReached &&
+      currentSpent.lessThan(warningThreshold) &&
+      projectedSpent.greaterThanOrEqualTo(warningThreshold);
 
     if (capReached) {
       await tx.notification.create({
@@ -104,6 +109,14 @@ export class SpendingLogsService {
           user_id: account.user_id,
           type: 'cap_reached',
           message: `You have reached 100% of your PHP ${dailyCap.toFixed(2)} daily spending cap for ${spendDateStr}.`,
+        },
+      });
+    } else if (crossedWarning) {
+      await tx.notification.create({
+        data: {
+          user_id: account.user_id,
+          type: 'cap_warning',
+          message: `You have used PHP ${projectedSpent.toFixed(2)} of your PHP ${dailyCap.toFixed(2)} daily spending cap (PHP ${remainingDailyCap.toFixed(2)} remaining).`,
         },
       });
     }

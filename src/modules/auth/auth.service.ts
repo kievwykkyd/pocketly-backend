@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -6,6 +7,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
@@ -23,6 +25,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResetMpinDto } from './dto/reset-mpin.dto';
+import { OtpPurpose, VerifyOtpDto } from './dto/verify-otp.dto';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
@@ -160,13 +164,7 @@ export class AuthService {
 
     const now = new Date();
     if (user.locked_until && user.locked_until > now) {
-      throw new HttpException(
-        {
-          error: 'ACCOUNT_LOCKED',
-          message: 'Account temporarily locked. Try again later.',
-        },
-        HttpStatus.LOCKED,
-      );
+      throw this.buildLockoutException(user.locked_until, now);
     }
 
     const isValid = await this.verifyMpinHash(user.mpin_hash, dto.mpin);
@@ -221,14 +219,9 @@ export class AuthService {
       throw new UnauthorizedException('User account is unavailable.');
     }
 
-    if (user.locked_until && user.locked_until > new Date()) {
-      throw new HttpException(
-        {
-          error: 'ACCOUNT_LOCKED',
-          message: 'Account temporarily locked. Try again later.',
-        },
-        HttpStatus.LOCKED,
-      );
+    const now = new Date();
+    if (user.locked_until && user.locked_until > now) {
+      throw this.buildLockoutException(user.locked_until, now);
     }
 
     const tokens = await this.issueTokens(user, user.account);
@@ -265,13 +258,7 @@ export class AuthService {
 
     const now = new Date();
     if (user.locked_until && user.locked_until > now) {
-      throw new HttpException(
-        {
-          error: 'ACCOUNT_LOCKED',
-          message: 'Account temporarily locked. Try again later.',
-        },
-        HttpStatus.LOCKED,
-      );
+      throw this.buildLockoutException(user.locked_until, now);
     }
 
     const isValid = await this.verifyMpinHash(user.mpin_hash, rawMpin);
@@ -285,6 +272,119 @@ export class AuthService {
         data: { failed_login_count: 0, locked_until: null },
       });
     }
+  }
+
+  async verifyOtp(dto: VerifyOtpDto) {
+    if (dto.code !== this.appCfg.demoOtpCode) {
+      throw new BadRequestException({
+        error: 'INVALID_OTP',
+        message: 'Invalid verification code.',
+      });
+    }
+
+    const verificationToken = await this.jwtService.signAsync(
+      {
+        phone: dto.phone_number,
+        purpose: dto.purpose,
+        kind: 'otp_verification',
+      },
+      {
+        secret: this.jwtCfg.accessSecret,
+        expiresIn: '10m',
+        algorithm: 'HS256',
+      },
+    );
+
+    return {
+      verified: true,
+      verification_token: verificationToken,
+    };
+  }
+
+  async resetMpin(dto: ResetMpinDto, ipAddress: string | null) {
+    if (dto.code !== this.appCfg.demoOtpCode) {
+      throw new BadRequestException({
+        error: 'INVALID_OTP',
+        message: 'Invalid verification code.',
+      });
+    }
+
+    if (dto.verification_token) {
+      let claims: { phone?: string; purpose?: OtpPurpose; kind?: string };
+      try {
+        claims = await this.jwtService.verifyAsync(dto.verification_token, {
+          secret: this.jwtCfg.accessSecret,
+          algorithms: ['HS256'],
+        });
+      } catch {
+        throw new BadRequestException({
+          error: 'INVALID_VERIFICATION_TOKEN',
+          message: 'Verification token is invalid or expired.',
+        });
+      }
+      if (
+        claims.kind !== 'otp_verification' ||
+        claims.purpose !== 'forgot_mpin' ||
+        claims.phone !== dto.phone_number
+      ) {
+        throw new BadRequestException({
+          error: 'INVALID_VERIFICATION_TOKEN',
+          message: 'Verification token does not match this reset request.',
+        });
+      }
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { phone_number: dto.phone_number },
+    });
+    if (!user) {
+      throw new NotFoundException({
+        error: 'USER_NOT_FOUND',
+        message: 'No account found with that mobile number.',
+      });
+    }
+    if (user.status !== 'active') {
+      throw new ForbiddenException('User account is not active.');
+    }
+
+    const newMpinHash = await this.hashMpin(dto.new_mpin);
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          mpin_hash: newMpinHash,
+          failed_login_count: 0,
+          locked_until: null,
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          user_id: user.id,
+          action: 'MPIN_RESET',
+          entity: 'user',
+          entity_id: user.id,
+          ip_address: ipAddress,
+        },
+      }),
+    ]);
+
+    return { ok: true };
+  }
+
+  private buildLockoutException(lockedUntil: Date, now: Date): HttpException {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((lockedUntil.getTime() - now.getTime()) / 1000),
+    );
+    return new HttpException(
+      {
+        error: 'ACCOUNT_LOCKED',
+        message: 'Account temporarily locked. Try again later.',
+        retryAfterSeconds,
+      },
+      HttpStatus.LOCKED,
+    );
   }
 
   private async handleFailedMpinAttempt(
@@ -348,6 +448,7 @@ export class AuthService {
         {
           error: 'ACCOUNT_LOCKED',
           message: 'Too many failed attempts. Locked for 15 minutes.',
+          retryAfterSeconds: Math.ceil(LOCKOUT_DURATION_MS / 1000),
         },
         HttpStatus.LOCKED,
       );

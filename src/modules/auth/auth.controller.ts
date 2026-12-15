@@ -22,6 +22,8 @@ import appConfig from '../../config/app.config';
 import { AuthService, REFRESH_TOKEN_COOKIE_NAME } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResetMpinDto } from './dto/reset-mpin.dto';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
 
 const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -118,6 +120,65 @@ export class AuthController {
         token_type: 'Bearer',
         expires_in: result.expiresIn,
       },
+    };
+  }
+
+  @Public()
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Clear the HTTP-only refresh token cookie and end the session',
+  })
+  @ApiResponse({ status: 200, description: 'Logged out successfully' })
+  logout(@Res({ passthrough: true }) res: Response) {
+    const isProd = this.appCfg.nodeEnv === 'production';
+    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
+      path: '/api/auth',
+    });
+
+    return {
+      message: 'Logged out successfully.',
+      data: { logged_out: true },
+    };
+  }
+
+  @Public()
+  @Post('verify-otp')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Verify a 6-digit OTP code for registration, forgot MPIN, or cash-out (seeded demo code: 123456)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'OTP verified and short-lived verification_token issued',
+  })
+  @ApiResponse({ status: 400, description: 'Invalid OTP code' })
+  async verifyOtp(@Body() dto: VerifyOtpDto) {
+    const data = await this.authService.verifyOtp(dto);
+    return {
+      message: 'Verification code confirmed.',
+      data,
+    };
+  }
+
+  @Public()
+  @Post('reset-mpin')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Reset a forgotten MPIN after OTP verification',
+  })
+  @ApiResponse({ status: 200, description: 'MPIN reset successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid OTP or verification token' })
+  @ApiResponse({ status: 404, description: 'Account not found' })
+  async resetMpin(@Body() dto: ResetMpinDto, @Req() req: Request) {
+    const data = await this.authService.resetMpin(dto, extractClientIp(req));
+    return {
+      message: 'MPIN reset successfully.',
+      data,
     };
   }
 

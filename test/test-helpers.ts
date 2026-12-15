@@ -53,6 +53,7 @@ export async function resetAndSeedTestDb(
 ): Promise<SeededTestContext> {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      support_requests,
       audit_logs,
       notifications,
       external_transfers,

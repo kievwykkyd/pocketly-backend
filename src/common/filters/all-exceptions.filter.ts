@@ -37,6 +37,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let errorCode = 'INTERNAL_SERVER_ERROR';
     let message: string | string[] = 'An internal server error occurred.';
+    let retryAfterSeconds: number | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -62,6 +63,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
           message = body.message as string | string[];
         } else {
           message = exception.message;
+        }
+
+        if (
+          typeof body.retryAfterSeconds === 'number' &&
+          Number.isFinite(body.retryAfterSeconds) &&
+          body.retryAfterSeconds > 0
+        ) {
+          retryAfterSeconds = Math.ceil(body.retryAfterSeconds);
         }
       }
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
@@ -95,6 +104,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const title = HTTP_STATUS_TITLES[status] ?? 'Error';
     const detail = Array.isArray(message) ? message.join('; ') : message;
     const typeSlug = errorCode.toLowerCase().replace(/_/g, '-');
+
+    if (
+      retryAfterSeconds !== undefined &&
+      typeof response.setHeader === 'function'
+    ) {
+      response.setHeader('Retry-After', String(retryAfterSeconds));
+    }
 
     response.status(status).json({
       type: `https://pocketly.ph/errors/${typeSlug}`,

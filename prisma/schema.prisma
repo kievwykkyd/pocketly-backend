@@ -20,10 +20,12 @@ model User {
   created_at         DateTime  @default(now()) @db.Timestamptz(6)
   updated_at         DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  account                 Account?
-  processed_cash_requests CashRequest[]  @relation("ProcessedByCashier")
-  notifications           Notification[]
-  audit_logs              AuditLog[]
+  account                   Account?
+  processed_cash_requests   CashRequest[]    @relation("ProcessedByCashier")
+  notifications             Notification[]
+  audit_logs                AuditLog[]
+  support_requests          SupportRequest[] @relation("UserSupportRequests")
+  resolved_support_requests SupportRequest[] @relation("ResolvedSupportRequests")
 
   @@map("users")
 }
@@ -34,17 +36,19 @@ model Account {
   account_number      String   @unique @db.Char(10)
   balance             Decimal  @default(0.00) @db.Decimal(12, 2)
   daily_cap           Decimal  @default(500.00) @db.Decimal(12, 2)
-  status              String   @default("active") @db.VarChar(10)
-  req_pin_to_withdraw Boolean  @default(true)
-  created_at          DateTime @default(now()) @db.Timestamptz(6)
-  updated_at          DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  status              String    @default("active") @db.VarChar(10)
+  frozen_until        DateTime? @db.Timestamptz(6)
+  req_pin_to_withdraw Boolean   @default(true)
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  user                      User          @relation(fields: [user_id], references: [id])
+  user                      User             @relation(fields: [user_id], references: [id])
   pockets                   Pocket[]
-  transactions              Transaction[] @relation("AccountTransactions")
-  counterparty_transactions Transaction[] @relation("CounterpartyTransactions")
+  transactions              Transaction[]    @relation("AccountTransactions")
+  counterparty_transactions Transaction[]    @relation("CounterpartyTransactions")
   spending_logs             SpendingLog[]
   cash_requests             CashRequest[]
+  support_requests          SupportRequest[]
 
   @@map("accounts")
 }
@@ -60,9 +64,10 @@ model Pocket {
   created_at    DateTime  @default(now()) @db.Timestamptz(6)
   updated_at    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  account       Account       @relation(fields: [account_id], references: [id])
+  account       Account        @relation(fields: [account_id], references: [id])
   transactions  Transaction[]
   cash_requests CashRequest[]
+  notifications Notification[]
 
   @@unique([account_id, name])
   @@index([account_id])
@@ -164,17 +169,44 @@ model ExternalTransfer {
 }
 
 model Notification {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id    String   @db.Uuid
-  type       String   @db.VarChar(30)
-  message    String   @db.VarChar(255)
-  is_read    Boolean  @default(false)
-  created_at DateTime @default(now()) @db.Timestamptz(6)
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id        String   @db.Uuid
+  type           String   @db.VarChar(30)
+  message        String   @db.VarChar(255)
+  reference_code String?  @db.VarChar(30)
+  pocket_id      String?  @db.Uuid
+  is_read        Boolean  @default(false)
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
 
-  user User @relation(fields: [user_id], references: [id])
+  user   User    @relation(fields: [user_id], references: [id])
+  pocket Pocket? @relation(fields: [pocket_id], references: [id], onDelete: SetNull)
 
   @@index([user_id, created_at(sort: Desc)])
   @@map("notifications")
+}
+
+model SupportRequest {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id           String    @db.Uuid
+  account_id        String?   @db.Uuid
+  ticket_code       String    @unique @db.VarChar(16)
+  type              String    @db.VarChar(20)
+  topic             String    @db.VarChar(30)
+  message           String    @db.VarChar(500)
+  related_reference String?   @db.VarChar(30)
+  status            String    @default("pending") @db.VarChar(15)
+  resolution_note   String?   @db.VarChar(280)
+  resolved_by       String?   @db.Uuid
+  resolved_at       DateTime? @db.Timestamptz(6)
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+
+  user     User     @relation("UserSupportRequests", fields: [user_id], references: [id])
+  account  Account? @relation(fields: [account_id], references: [id], onDelete: SetNull)
+  resolver User?    @relation("ResolvedSupportRequests", fields: [resolved_by], references: [id], onDelete: SetNull)
+
+  @@index([user_id, created_at(sort: Desc)])
+  @@index([status, created_at(sort: Desc)])
+  @@map("support_requests")
 }
 
 model AuditLog {

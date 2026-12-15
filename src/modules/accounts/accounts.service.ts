@@ -60,6 +60,7 @@ export class AccountsService {
       spent_today: toMoneyNumber(spentToday),
       remaining_daily_cap: toMoneyNumber(remainingCap),
       status: account.status,
+      frozen_until: account.frozen_until,
       req_pin_to_withdraw: account.req_pin_to_withdraw,
       created_at: account.created_at,
       updated_at: account.updated_at,
@@ -204,10 +205,40 @@ export class AccountsService {
           ? 'ACCOUNT_CLOSED'
           : 'ACCOUNT_ACTIVATED';
 
+    const frozenUntil =
+      dto.status === 'frozen' && dto.frozen_until
+        ? new Date(dto.frozen_until)
+        : null;
+
+    const notifType =
+      dto.status === 'frozen'
+        ? 'account_frozen'
+        : dto.status === 'closed'
+          ? 'account_closed'
+          : 'account_active';
+
+    const notifMessage =
+      dto.status === 'frozen'
+        ? 'Your account has been frozen by an administrator. Contact support if you need help.'
+        : dto.status === 'closed'
+          ? 'Your account has been closed by an administrator.'
+          : 'Your account is active again. You can now use all Pocketly features.';
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const saved = await tx.account.update({
         where: { id: accountId },
-        data: { status: dto.status },
+        data: {
+          status: dto.status,
+          frozen_until: frozenUntil,
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          user_id: account.user_id,
+          type: notifType,
+          message: notifMessage,
+        },
       });
 
       await tx.auditLog.create({
@@ -229,6 +260,7 @@ export class AccountsService {
       account_number: updated.account_number,
       balance: toMoneyNumber(updated.balance),
       status: updated.status,
+      frozen_until: updated.frozen_until,
       updated_at: updated.updated_at,
     };
   }

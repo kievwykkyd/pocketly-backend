@@ -407,6 +407,7 @@ export class PocketsService {
           data: {
             user_id: userId,
             type: 'pocket_goal_hit',
+            pocket_id: pocket.id,
             message: `Congratulations! Your Goal Pocket "${pocket.name}" reached its PHP ${targetAmount.toFixed(2)} target.`,
           },
         });
