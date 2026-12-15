@@ -26,7 +26,9 @@ import { UserEntity } from '../users/entities/user.entity';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetMpinDto } from './dto/reset-mpin.dto';
-import { OtpPurpose, VerifyOtpDto } from './dto/verify-otp.dto';
+import { SendOtpDto } from './dto/send-otp.dto';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { OtpService } from './otp.service';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
@@ -44,6 +46,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly otpService: OtpService,
     @Inject(appConfig.KEY)
     private readonly appCfg: ConfigType<typeof appConfig>,
     @Inject(jwtConfig.KEY)
@@ -91,6 +94,12 @@ export class AuthService {
       }
     }
 
+    const verifiedOtpId = await this.otpService.resolveTokenForAction(
+      dto.verification_token,
+      dto.phone_number,
+      'register',
+    );
+
     const mpinHash = await this.hashMpin(dto.mpin);
 
     const { user, account } = await this.prisma.$transaction(async (tx) => {
@@ -106,6 +115,15 @@ export class AuthService {
           status: 'active',
         },
       });
+
+      if (verifiedOtpId) {
+        await this.otpService.consumeOtpInTx(
+          tx,
+          verifiedOtpId,
+          createdUser.id,
+          ipAddress,
+        );
+      }
 
       const createdAccount = await tx.account.create({
         data: {
@@ -274,64 +292,50 @@ export class AuthService {
     }
   }
 
-  async verifyOtp(dto: VerifyOtpDto) {
-    if (dto.code !== this.appCfg.demoOtpCode) {
-      throw new BadRequestException({
-        error: 'INVALID_OTP',
-        message: 'Invalid verification code.',
-      });
-    }
+  async sendOtp(
+    dto: SendOtpDto,
+    ipAddress: string | null,
+    authHeader?: string,
+  ) {
+    return this.otpService.sendOtp(dto, ipAddress, authHeader);
+  }
 
-    const verificationToken = await this.jwtService.signAsync(
-      {
-        phone: dto.phone_number,
-        purpose: dto.purpose,
-        kind: 'otp_verification',
-      },
-      {
-        secret: this.jwtCfg.accessSecret,
-        expiresIn: '10m',
-        algorithm: 'HS256',
-      },
-    );
-
-    return {
-      verified: true,
-      verification_token: verificationToken,
-    };
+  async verifyOtp(
+    dto: VerifyOtpDto,
+    ipAddress: string | null,
+    authHeader?: string,
+  ) {
+    return this.otpService.verifyOtp(dto, ipAddress, authHeader);
   }
 
   async resetMpin(dto: ResetMpinDto, ipAddress: string | null) {
-    if (dto.code !== this.appCfg.demoOtpCode) {
-      throw new BadRequestException({
-        error: 'INVALID_OTP',
-        message: 'Invalid verification code.',
-      });
-    }
+    let verifiedOtpId: string;
 
     if (dto.verification_token) {
-      let claims: { phone?: string; purpose?: OtpPurpose; kind?: string };
-      try {
-        claims = await this.jwtService.verifyAsync(dto.verification_token, {
-          secret: this.jwtCfg.accessSecret,
-          algorithms: ['HS256'],
-        });
-      } catch {
-        throw new BadRequestException({
-          error: 'INVALID_VERIFICATION_TOKEN',
-          message: 'Verification token is invalid or expired.',
-        });
-      }
-      if (
-        claims.kind !== 'otp_verification' ||
-        claims.purpose !== 'forgot_mpin' ||
-        claims.phone !== dto.phone_number
-      ) {
-        throw new BadRequestException({
-          error: 'INVALID_VERIFICATION_TOKEN',
-          message: 'Verification token does not match this reset request.',
-        });
-      }
+      verifiedOtpId = await this.otpService.validateVerificationToken(
+        dto.verification_token,
+        dto.phone_number,
+        'forgot_mpin',
+      );
+    } else if (dto.code) {
+      const verified = await this.otpService.verifyOtp(
+        {
+          phone_number: dto.phone_number,
+          code: dto.code,
+          purpose: 'forgot_mpin',
+        },
+        ipAddress,
+      );
+      verifiedOtpId = await this.otpService.validateVerificationToken(
+        verified.verification_token,
+        dto.phone_number,
+        'forgot_mpin',
+      );
+    } else {
+      throw new BadRequestException({
+        error: 'OTP_VERIFICATION_REQUIRED',
+        message: 'A valid verification token or OTP code is required to reset your MPIN.',
+      });
     }
 
     const user = await this.prisma.user.findUnique({
@@ -349,16 +353,24 @@ export class AuthService {
 
     const newMpinHash = await this.hashMpin(dto.new_mpin);
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      await this.otpService.consumeOtpInTx(
+        tx,
+        verifiedOtpId,
+        user.id,
+        ipAddress,
+      );
+
+      await tx.user.update({
         where: { id: user.id },
         data: {
           mpin_hash: newMpinHash,
           failed_login_count: 0,
           locked_until: null,
         },
-      }),
-      this.prisma.auditLog.create({
+      });
+
+      await tx.auditLog.create({
         data: {
           user_id: user.id,
           action: 'MPIN_RESET',
@@ -366,8 +378,8 @@ export class AuthService {
           entity_id: user.id,
           ip_address: ipAddress,
         },
-      }),
-    ]);
+      });
+    });
 
     return { ok: true };
   }

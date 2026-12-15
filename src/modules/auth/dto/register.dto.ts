@@ -49,4 +49,12 @@ export class RegisterDto {
     message: 'mpin must be a 4 to 6 digit numeric PIN.',
   })
   mpin: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Short-lived single-use verification token returned by /api/auth/verify-otp (purpose: register)',
+  })
+  @IsOptional()
+  @IsString()
+  verification_token?: string;
 }

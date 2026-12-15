@@ -12,7 +12,29 @@ export const envValidationSchema = Joi.object({
   JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
   MPIN_PEPPER: Joi.string().min(16).required(),
   ALLOWED_ORIGINS: Joi.string().required(),
-  DEMO_OTP_CODE: Joi.string()
-    .pattern(/^\d{6}$/)
-    .default('123456'),
+
+  // Full OTP verification settings (all optional with safe defaults)
+  OTP_PROVIDER: Joi.string()
+    .valid('console', 'semaphore', 'twilio')
+    .default('console'),
+  OTP_TTL_SECONDS: Joi.number().integer().min(60).max(900).default(300),
+  OTP_RESEND_COOLDOWN_SECONDS: Joi.number()
+    .integer()
+    .min(5)
+    .max(300)
+    .default(30),
+  OTP_MAX_ATTEMPTS: Joi.number().integer().min(3).max(10).default(5),
+  OTP_LOCKOUT_SECONDS: Joi.number().integer().min(15).max(900).default(30),
+  OTP_HOURLY_LIMIT: Joi.number().integer().min(3).max(50).default(10),
+  OTP_IP_RATE_LIMIT: Joi.number().integer().min(10).max(500).default(30),
+  OTP_DEV_MODE: Joi.boolean().optional(),
+  OTP_EXPOSE_DEV_CODE: Joi.boolean().optional(),
+  OTP_REQUIRE_TOKEN: Joi.boolean().default(false),
+
+  // Optional SMS gateway credentials (required when OTP_PROVIDER is 'semaphore' or 'twilio')
+  SEMAPHORE_API_KEY: Joi.string().allow('').optional(),
+  SEMAPHORE_SENDER_NAME: Joi.string().max(11).allow('').optional(),
+  TWILIO_ACCOUNT_SID: Joi.string().allow('').optional(),
+  TWILIO_AUTH_TOKEN: Joi.string().allow('').optional(),
+  TWILIO_FROM_NUMBER: Joi.string().allow('').optional(),
 });

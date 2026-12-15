@@ -24,6 +24,7 @@ model User {
   processed_cash_requests   CashRequest[]    @relation("ProcessedByCashier")
   notifications             Notification[]
   audit_logs                AuditLog[]
+  otp_codes                 OtpCode[]
   support_requests          SupportRequest[] @relation("UserSupportRequests")
   resolved_support_requests SupportRequest[] @relation("ResolvedSupportRequests")
 
@@ -223,4 +224,25 @@ model AuditLog {
   @@index([user_id])
   @@index([created_at(sort: Desc)])
   @@map("audit_logs")
+}
+
+model OtpCode {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  phone_number String    @db.VarChar(15)
+  user_id      String?   @db.Uuid
+  code_hash    String    @db.VarChar(255)
+  purpose      String    @db.VarChar(20)
+  attempts     Int       @default(0) @db.SmallInt
+  max_attempts Int       @default(5) @db.SmallInt
+  expires_at   DateTime  @db.Timestamptz(6)
+  verified_at  DateTime? @db.Timestamptz(6)
+  consumed_at  DateTime? @db.Timestamptz(6)
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User? @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([phone_number, purpose, created_at(sort: Desc)])
+  @@index([user_id])
+  @@index([expires_at])
+  @@map("otp_codes")
 }

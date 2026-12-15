@@ -13,18 +13,21 @@ export class ResetMpinDto {
   })
   phone_number: string;
 
-  @ApiProperty({
-    example: '123456',
-    description: '6-digit verification code from /api/auth/verify-otp',
+  @ApiPropertyOptional({
+    example: '482913',
+    description:
+      'Optional 6-digit verification code (if verification_token was not obtained from /api/auth/verify-otp)',
   })
+  @IsOptional()
   @IsString()
   @Matches(/^\d{6}$/, {
     message: 'code must be a 6-digit verification code.',
   })
-  code: string;
+  code?: string;
 
   @ApiPropertyOptional({
-    description: 'Short-lived verification token returned by /api/auth/verify-otp',
+    description:
+      'Short-lived single-use verification token returned by /api/auth/verify-otp',
   })
   @IsOptional()
   @IsString()

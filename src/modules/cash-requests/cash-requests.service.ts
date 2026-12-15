@@ -19,6 +19,7 @@ import {
   toMoneyNumber,
 } from '../../common/utils/financial.util';
 import { AuthService } from '../auth/auth.service';
+import { OtpService } from '../auth/otp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SpendingLogsService } from '../spending-logs/spending-logs.service';
 import { CashRequestsQueryDto } from './dto/cash-requests-query.dto';
@@ -43,6 +44,7 @@ export class CashRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    private readonly otpService: OtpService,
     private readonly spendingLogsService: SpendingLogsService,
   ) {}
 
@@ -70,6 +72,7 @@ export class CashRequestsService {
   ) {
     const account = await this.prisma.account.findUnique({
       where: { user_id: userId },
+      include: { user: { select: { phone_number: true } } },
     });
     if (!account) {
       throw new NotFoundException('Primary account not found.');
@@ -83,8 +86,26 @@ export class CashRequestsService {
 
     const amount = toDecimal(dto.amount);
 
+    if (dto.type === 'cash_out' && amount.greaterThan(new Prisma.Decimal('50000.00'))) {
+      throw new BadRequestException({
+        error: 'CASH_OUT_LIMIT_EXCEEDED',
+        message: 'Cash-out slips cannot exceed PHP 50,000.00.',
+      });
+    }
+
+    // Check MPIN first so a wrong MPIN never consumes the OTP verification token
     if (dto.type === 'cash_out' && account.req_pin_to_withdraw) {
       await this.authService.verifyWithdrawalMpin(userId, dto.mpin, ipAddress);
+    }
+
+    let verifiedOtpId: string | null = null;
+    if (dto.type === 'cash_out') {
+      verifiedOtpId = await this.otpService.resolveTokenForAction(
+        dto.verification_token,
+        account.user.phone_number,
+        'cash_out',
+        userId,
+      );
     }
 
     if (dto.pocket_id) {
@@ -146,22 +167,42 @@ export class CashRequestsService {
     const referenceCode = await this.generateUniqueReferenceCode();
     const expiresAt = new Date(Date.now() + SLIP_TTL_MS);
 
-    const created = await this.prisma.cashRequest.create({
-      data: {
-        account_id: account.id,
-        pocket_id: dto.pocket_id ?? null,
-        type: dto.type,
-        amount,
-        reference_code: referenceCode,
-        status: 'pending',
-        expires_at: expiresAt,
-      },
+    const created = await this.prisma.$transaction(async (tx) => {
+      if (verifiedOtpId) {
+        await this.otpService.consumeOtpInTx(
+          tx,
+          verifiedOtpId,
+          userId,
+          ipAddress,
+        );
+      }
+
+      return tx.cashRequest.create({
+        data: {
+          account_id: account.id,
+          pocket_id: dto.pocket_id ?? null,
+          type: dto.type,
+          amount,
+          reference_code: referenceCode,
+          status: 'pending',
+          expires_at: expiresAt,
+        },
+      });
     });
 
     return this.serializeCashRequest(created);
   }
 
   async findAll(user: JwtPayload, query: CashRequestsQueryDto) {
+    // Lazily transition past-expiry pending slips to 'expired'
+    await this.prisma.cashRequest.updateMany({
+      where: {
+        status: 'pending',
+        expires_at: { lt: new Date() },
+      },
+      data: { status: 'expired' },
+    });
+
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;

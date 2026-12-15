@@ -17,8 +17,8 @@ export class VerifyOtpDto {
   phone_number: string;
 
   @ApiProperty({
-    example: '123456',
-    description: '6-digit verification code (seeded demo code: 123456)',
+    example: '482913',
+    description: '6-digit verification code sent via POST /api/auth/send-otp',
   })
   @IsString()
   @Matches(/^\d{6}$/, {

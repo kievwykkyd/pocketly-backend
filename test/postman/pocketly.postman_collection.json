@@ -1191,6 +1191,39 @@
       "name": "12. Auth OTP, Reset MPIN & Logout",
       "item": [
         {
+          "name": "POST /api/auth/send-otp",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json().data;",
+                  "pm.test('OTP sent', () => pm.expect(data.sent).to.eql(true));",
+                  "if (data.dev_code) {",
+                  "  pm.environment.set('otp_code', data.dev_code);",
+                  "  pm.collectionVariables.set('otp_code', data.dev_code);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{student1_phone}}\",\n  \"purpose\": \"forgot_mpin\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/send-otp",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "send-otp"]
+            }
+          }
+        },
+        {
           "name": "POST /api/auth/verify-otp",
           "event": [
             {
@@ -1211,7 +1244,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone_number\": \"{{student1_phone}}\",\n  \"code\": \"123456\",\n  \"purpose\": \"forgot_mpin\"\n}"
+              "raw": "{\n  \"phone_number\": \"{{student1_phone}}\",\n  \"code\": \"{{otp_code}}\",\n  \"purpose\": \"forgot_mpin\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/auth/verify-otp",
@@ -1236,7 +1269,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone_number\": \"{{student1_phone}}\",\n  \"code\": \"123456\",\n  \"verification_token\": \"{{verification_token}}\",\n  \"new_mpin\": \"{{student1_mpin}}\"\n}"
+              "raw": "{\n  \"phone_number\": \"{{student1_phone}}\",\n  \"code\": \"{{otp_code}}\",\n  \"verification_token\": \"{{verification_token}}\",\n  \"new_mpin\": \"{{student1_mpin}}\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/auth/reset-mpin",

@@ -74,4 +74,12 @@ export class CreateExternalTransferDto {
   @IsString()
   @MaxLength(140)
   note?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Short-lived single-use verification token returned by /api/auth/verify-otp (purpose: cash_out)',
+  })
+  @IsOptional()
+  @IsString()
+  verification_token?: string;
 }

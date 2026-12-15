@@ -13,6 +13,7 @@ import {
   toMoneyNumber,
 } from '../../common/utils/financial.util';
 import { AuthService } from '../auth/auth.service';
+import { OtpService } from '../auth/otp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SpendingLogsService } from '../spending-logs/spending-logs.service';
 import { CreateExternalTransferDto } from './dto/create-external-transfer.dto';
@@ -22,6 +23,7 @@ export class ExternalTransfersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    private readonly otpService: OtpService,
     private readonly spendingLogsService: SpendingLogsService,
   ) {}
 
@@ -39,10 +41,15 @@ export class ExternalTransfersService {
       return existingPre;
     }
 
-    // 2. Verify withdrawal MPIN outside balance transaction so lockout counters persist
+    // 2. Verify OTP token (read-only) and withdrawal MPIN outside balance transaction so lockout counters persist
     const accountPre = await this.prisma.account.findUnique({
       where: { user_id: userId },
-      select: { id: true, status: true, req_pin_to_withdraw: true },
+      select: {
+        id: true,
+        status: true,
+        req_pin_to_withdraw: true,
+        user: { select: { phone_number: true } },
+      },
     });
     if (!accountPre) {
       throw new NotFoundException('Primary account not found.');
@@ -54,9 +61,18 @@ export class ExternalTransfersService {
           'Your account is not active and cannot initiate external transfers.',
       });
     }
+
+    // Check MPIN first so a wrong MPIN never consumes the OTP verification token
     if (accountPre.req_pin_to_withdraw) {
       await this.authService.verifyWithdrawalMpin(userId, dto.mpin, ipAddress);
     }
+
+    const verifiedOtpId = await this.otpService.resolveTokenForAction(
+      dto.verification_token,
+      accountPre.user.phone_number,
+      'cash_out',
+      userId,
+    );
 
     const amount = toDecimal(dto.amount);
 
@@ -135,6 +151,15 @@ export class ExternalTransfersService {
             account,
             totalDebit,
           );
+
+        if (verifiedOtpId) {
+          await this.otpService.consumeOtpInTx(
+            tx,
+            verifiedOtpId,
+            userId,
+            ipAddress,
+          );
+        }
 
         const newBalance = currentBalance.minus(totalDebit);
 

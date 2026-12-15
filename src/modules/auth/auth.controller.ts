@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import {
+  ApiBearerAuth,
   ApiCookieAuth,
   ApiOperation,
   ApiResponse,
@@ -23,6 +24,7 @@ import { AuthService, REFRESH_TOKEN_COOKIE_NAME } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetMpinDto } from './dto/reset-mpin.dto';
+import { SendOtpDto } from './dto/send-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 
 const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -146,19 +148,71 @@ export class AuthController {
   }
 
   @Public()
-  @Post('verify-otp')
+  @Post('send-otp')
   @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('access-token')
   @ApiOperation({
     summary:
-      'Verify a 6-digit OTP code for registration, forgot MPIN, or cash-out (seeded demo code: 123456)',
+      'Generate and dispatch a 6-digit OTP code (public for register/forgot_mpin; Bearer JWT required for cash_out)',
+  })
+  @ApiResponse({ status: 200, description: 'OTP generated and dispatched' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid Bearer token when purpose=cash_out',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Phone mismatch or frozen/closed account when purpose=cash_out',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Phone number already registered (when purpose=register)',
+  })
+  @ApiResponse({
+    status: 429,
+    description:
+      'Resend cooldown or hourly/IP rate limit reached (includes Retry-After header)',
+  })
+  async sendOtp(@Body() dto: SendOtpDto, @Req() req: Request) {
+    const data = await this.authService.sendOtp(
+      dto,
+      extractClientIp(req),
+      req.headers.authorization,
+    );
+    return {
+      message: 'Verification code sent.',
+      data,
+    };
+  }
+
+  @Public()
+  @Post('verify-otp')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary:
+      'Verify a 6-digit OTP code against PostgreSQL and issue a short-lived single-use verification_token (Bearer JWT required for cash_out)',
   })
   @ApiResponse({
     status: 200,
     description: 'OTP verified and short-lived verification_token issued',
   })
-  @ApiResponse({ status: 400, description: 'Invalid OTP code' })
-  async verifyOtp(@Body() dto: VerifyOtpDto) {
-    const data = await this.authService.verifyOtp(dto);
+  @ApiResponse({ status: 400, description: 'Invalid or expired OTP code' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid Bearer token when purpose=cash_out',
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many failed OTP attempts (includes Retry-After header)',
+  })
+  async verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: Request) {
+    const data = await this.authService.verifyOtp(
+      dto,
+      extractClientIp(req),
+      req.headers.authorization,
+    );
     return {
       message: 'Verification code confirmed.',
       data,
