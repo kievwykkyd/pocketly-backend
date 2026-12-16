@@ -34,11 +34,14 @@ export default registerAs('app', () => {
       ipRateLimit: parseInt(process.env.OTP_IP_RATE_LIMIT ?? '30', 10),
       exposeDevCode: otpExposeDevCode,
       requireToken: process.env.OTP_REQUIRE_TOKEN === 'true',
-      semaphoreApiKey: process.env.SEMAPHORE_API_KEY ?? '',
-      semaphoreSenderName: process.env.SEMAPHORE_SENDER_NAME ?? 'Pocketly',
-      twilioAccountSid: process.env.TWILIO_ACCOUNT_SID ?? '',
-      twilioAuthToken: process.env.TWILIO_AUTH_TOKEN ?? '',
-      twilioFromNumber: process.env.TWILIO_FROM_NUMBER ?? '',
+      semaphoreApiKey: (process.env.SEMAPHORE_API_KEY ?? '').trim(),
+      semaphoreSenderName: (process.env.SEMAPHORE_SENDER_NAME ?? '').trim(),
+      twilioAccountSid: (process.env.TWILIO_ACCOUNT_SID ?? '').trim(),
+      twilioAuthToken: (process.env.TWILIO_AUTH_TOKEN ?? '').trim(),
+      twilioFromNumber: (process.env.TWILIO_FROM_NUMBER ?? '').trim(),
+      twilioMessagingServiceSid: (
+        process.env.TWILIO_MESSAGING_SERVICE_SID ?? ''
+      ).trim(),
     },
   };
 });

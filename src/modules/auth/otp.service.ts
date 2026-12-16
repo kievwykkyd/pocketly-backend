@@ -204,8 +204,17 @@ export class OtpService {
       })
       .catch(() => undefined);
 
-    // 5. Dispatch OTP via configured provider (console | semaphore | twilio)
-    await this.deliverOtp(dto.phone_number, rawCode, dto.purpose, created.id);
+    // 5. Dispatch OTP via configured provider (console | semaphore | twilio).
+    // If SMS delivery fails, delete the newly created otp_codes row so the user is not
+    // stuck behind a 30s cooldown for a code that was never delivered.
+    try {
+      await this.deliverOtp(dto.phone_number, rawCode, dto.purpose, created.id);
+    } catch (err) {
+      await this.prisma.otpCode
+        .delete({ where: { id: created.id } })
+        .catch(() => undefined);
+      throw err;
+    }
 
     return {
       sent: true,
@@ -644,10 +653,12 @@ export class OtpService {
         );
       }
 
+      const semaphoreMessage = `Your Pocketly code is {otp}. It expires in ${ttlMins} minutes. Never share it.`;
       const payload = new URLSearchParams({
         apikey: otpCfg.semaphoreApiKey,
         number: phoneNumber.replace(/^\+/, ''),
-        message: smsText,
+        message: semaphoreMessage,
+        code,
         ...(otpCfg.semaphoreSenderName
           ? { sendername: otpCfg.semaphoreSenderName }
           : {}),
@@ -660,8 +671,9 @@ export class OtpService {
       });
 
       if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
         this.logger.error(
-          `Semaphore SMS delivery failed (status ${response.status}) for otpId=${otpId}`,
+          `Semaphore SMS delivery failed (status ${response.status}) for otpId=${otpId}: ${errBody.slice(0, 300)}`,
         );
         throw new InternalServerErrorException(
           'Unable to send verification code via SMS right now. Please try again.',
@@ -678,7 +690,7 @@ export class OtpService {
       if (
         !otpCfg.twilioAccountSid ||
         !otpCfg.twilioAuthToken ||
-        !otpCfg.twilioFromNumber
+        (!otpCfg.twilioFromNumber && !otpCfg.twilioMessagingServiceSid)
       ) {
         throw new InternalServerErrorException(
           'OTP_PROVIDER is set to twilio but Twilio credentials are incomplete.',
@@ -691,26 +703,69 @@ export class OtpService {
 
       const payload = new URLSearchParams({
         To: phoneNumber,
-        From: otpCfg.twilioFromNumber,
         Body: smsText,
+        ...(otpCfg.twilioMessagingServiceSid
+          ? { MessagingServiceSid: otpCfg.twilioMessagingServiceSid }
+          : { From: otpCfg.twilioFromNumber }),
       });
 
-      const response = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(otpCfg.twilioAccountSid)}/Messages.json`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${authHeader}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
+      let response: Response;
+      try {
+        response = await fetch(
+          `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(otpCfg.twilioAccountSid)}/Messages.json`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Basic ${authHeader}`,
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: payload.toString(),
+            signal: AbortSignal.timeout(10_000),
           },
-          body: payload.toString(),
-        },
-      );
+        );
+      } catch (networkErr) {
+        this.logger.error(
+          `Twilio SMS network/timeout error for otpId=${otpId}: ${networkErr instanceof Error ? networkErr.message : 'unknown'}`,
+        );
+        throw new InternalServerErrorException(
+          'Unable to reach SMS gateway right now. Please try again.',
+        );
+      }
 
       if (!response.ok) {
-        this.logger.error(
-          `Twilio SMS delivery failed (status ${response.status}) for otpId=${otpId}`,
-        );
+        const errBody = await response.text().catch(() => '');
+        let twilioCode: number | undefined;
+        try {
+          const parsed = JSON.parse(errBody) as { code?: number };
+          twilioCode = parsed.code;
+        } catch {
+          // non-JSON response
+        }
+
+        if (twilioCode === 21408) {
+          this.logger.error(
+            `Twilio SMS blocked by Geo Permissions (code 21408) for otpId=${otpId}. Enable Philippines (+63) in Twilio Console -> Messaging -> Settings -> Geo Permissions.`,
+          );
+        } else {
+          this.logger.error(
+            `Twilio SMS delivery failed (status ${response.status}, code=${twilioCode ?? 'unknown'}) for otpId=${otpId}: ${errBody.slice(0, 300)}`,
+          );
+        }
+
+        if (twilioCode === 21608) {
+          throw new BadRequestException({
+            error: 'TWILIO_TRIAL_UNVERIFIED_NUMBER',
+            message:
+              'This mobile number is not verified for SMS on the trial account. Please use a verified number.',
+          });
+        }
+        if (twilioCode === 21211) {
+          throw new BadRequestException({
+            error: 'INVALID_PHONE_NUMBER',
+            message: 'This mobile number cannot receive SMS messages.',
+          });
+        }
+
         throw new InternalServerErrorException(
           'Unable to send verification code via SMS right now. Please try again.',
         );

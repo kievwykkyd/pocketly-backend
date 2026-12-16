@@ -24,6 +24,7 @@ describe('OtpService', () => {
       twilioAccountSid: '',
       twilioAuthToken: '',
       twilioFromNumber: '',
+      twilioMessagingServiceSid: '',
     },
   };
 
@@ -36,7 +37,13 @@ describe('OtpService', () => {
 
   let prisma: {
     user: { findUnique: jest.Mock };
-    otpCode: { findFirst: jest.Mock; count: jest.Mock; findUnique: jest.Mock };
+    otpCode: {
+      findFirst: jest.Mock;
+      count: jest.Mock;
+      findUnique: jest.Mock;
+      delete: jest.Mock;
+      deleteMany: jest.Mock;
+    };
     $transaction: jest.Mock;
   };
   let jwtService: JwtService;
@@ -49,6 +56,8 @@ describe('OtpService', () => {
         findFirst: jest.fn(),
         count: jest.fn(),
         findUnique: jest.fn(),
+        delete: jest.fn().mockResolvedValue(undefined),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       $transaction: jest.fn(),
     };
@@ -183,5 +192,136 @@ describe('OtpService', () => {
         'user-attacker',
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('dispatches SMS via Twilio Messages API with Basic Auth and never exposes dev_code', async () => {
+    const twilioSid = 'AC' + '1'.repeat(32);
+    const twilioToken = 'secret-twilio-auth-token';
+    const twilioService = new OtpService(
+      prisma as unknown as PrismaService,
+      jwtService,
+      {
+        ...appCfg,
+        otp: {
+          ...appCfg.otp,
+          provider: 'twilio',
+          exposeDevCode: false,
+          twilioAccountSid: twilioSid,
+          twilioAuthToken: twilioToken,
+          twilioFromNumber: '+15005550006',
+        },
+      },
+      jwtCfg,
+    );
+
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.otpCode.findFirst.mockResolvedValue(null);
+    prisma.otpCode.count.mockResolvedValue(0);
+    prisma.$transaction.mockImplementation(async (cb) =>
+      cb({
+        otpCode: {
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+          create: jest.fn().mockResolvedValue({ id: 'otp-twilio-1' }),
+        },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+      }),
+    );
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 201,
+      text: jest.fn().mockResolvedValue('{"sid":"SM123"}'),
+    } as unknown as Response);
+
+    try {
+      const result = await twilioService.sendOtp(
+        { phone_number: '+639171234567', purpose: 'register' },
+        '127.0.0.1',
+      );
+
+      expect(result).toEqual({
+        sent: true,
+        cooldown_seconds: 30,
+        expires_in_seconds: 300,
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0]!;
+      expect(url).toBe(
+        `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/Messages.json`,
+      );
+      expect(init?.method).toBe('POST');
+      const headers = init?.headers as Record<string, string>;
+      expect(headers.Authorization).toBe(
+        `Basic ${Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64')}`,
+      );
+      const form = new URLSearchParams(String(init?.body));
+      expect(form.get('To')).toBe('+639171234567');
+      expect(form.get('From')).toBe('+15005550006');
+      expect(form.get('Body')).toMatch(
+        /^Your Pocketly code is \d{6}\. It expires in 5 minutes\. Never share it\.$/,
+      );
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('rolls back otp_codes row and returns 400 when Twilio trial rejects an unverified number (21608)', async () => {
+    const twilioSid = 'AC' + '2'.repeat(32);
+    const twilioService = new OtpService(
+      prisma as unknown as PrismaService,
+      jwtService,
+      {
+        ...appCfg,
+        otp: {
+          ...appCfg.otp,
+          provider: 'twilio',
+          exposeDevCode: false,
+          twilioAccountSid: twilioSid,
+          twilioAuthToken: 'secret-twilio-auth-token',
+          twilioFromNumber: '+15005550006',
+        },
+      },
+      jwtCfg,
+    );
+
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.otpCode.findFirst.mockResolvedValue(null);
+    prisma.otpCode.count.mockResolvedValue(0);
+    prisma.$transaction.mockImplementation(async (cb) =>
+      cb({
+        otpCode: {
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+          create: jest.fn().mockResolvedValue({ id: 'otp-failed-1' }),
+        },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+      }),
+    );
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 400,
+      text: jest
+        .fn()
+        .mockResolvedValue(
+          JSON.stringify({
+            code: 21608,
+            message: 'The number +639171234567 is unverified.',
+          }),
+        ),
+    } as unknown as Response);
+
+    try {
+      await expect(
+        twilioService.sendOtp(
+          { phone_number: '+639171234567', purpose: 'register' },
+          '127.0.0.1',
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.otpCode.delete).toHaveBeenCalledWith({
+        where: { id: 'otp-failed-1' },
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

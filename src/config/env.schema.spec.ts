@@ -43,4 +43,21 @@ describe('envValidationSchema', () => {
     });
     expect(error).toBeDefined();
   });
+
+  it('requires valid Twilio credentials when OTP_PROVIDER is twilio', () => {
+    const missingCreds = envValidationSchema.validate({
+      ...validEnv,
+      OTP_PROVIDER: 'twilio',
+    });
+    expect(missingCreds.error).toBeDefined();
+
+    const validTwilio = envValidationSchema.validate({
+      ...validEnv,
+      OTP_PROVIDER: 'twilio',
+      TWILIO_ACCOUNT_SID: 'AC' + 'a'.repeat(32),
+      TWILIO_AUTH_TOKEN: 't'.repeat(32),
+      TWILIO_FROM_NUMBER: '+15005550006',
+    });
+    expect(validTwilio.error).toBeUndefined();
+  });
 });

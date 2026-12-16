@@ -32,9 +32,38 @@ export const envValidationSchema = Joi.object({
   OTP_REQUIRE_TOKEN: Joi.boolean().default(false),
 
   // Optional SMS gateway credentials (required when OTP_PROVIDER is 'semaphore' or 'twilio')
-  SEMAPHORE_API_KEY: Joi.string().allow('').optional(),
-  SEMAPHORE_SENDER_NAME: Joi.string().max(11).allow('').optional(),
-  TWILIO_ACCOUNT_SID: Joi.string().allow('').optional(),
-  TWILIO_AUTH_TOKEN: Joi.string().allow('').optional(),
-  TWILIO_FROM_NUMBER: Joi.string().allow('').optional(),
+  SEMAPHORE_API_KEY: Joi.string().trim().when('OTP_PROVIDER', {
+    is: 'semaphore',
+    then: Joi.string().trim().min(1).required(),
+    otherwise: Joi.string().allow('').optional(),
+  }),
+  SEMAPHORE_SENDER_NAME: Joi.string().trim().max(11).allow('').optional(),
+  TWILIO_ACCOUNT_SID: Joi.string().trim().when('OTP_PROVIDER', {
+    is: 'twilio',
+    then: Joi.string()
+      .trim()
+      .pattern(/^AC[a-fA-F0-9]{32}$/, 'Twilio Account SID (AC...)')
+      .required(),
+    otherwise: Joi.string().allow('').optional(),
+  }),
+  TWILIO_AUTH_TOKEN: Joi.string().trim().when('OTP_PROVIDER', {
+    is: 'twilio',
+    then: Joi.string().trim().min(16).required(),
+    otherwise: Joi.string().allow('').optional(),
+  }),
+  TWILIO_FROM_NUMBER: Joi.string().trim().when('OTP_PROVIDER', {
+    is: 'twilio',
+    then: Joi.string()
+      .trim()
+      .when('TWILIO_MESSAGING_SERVICE_SID', {
+        is: Joi.string().trim().min(1),
+        then: Joi.string().allow('').optional(),
+        otherwise: Joi.string()
+          .trim()
+          .pattern(/^\+\d{7,15}$/, 'E.164 phone number (+1...)')
+          .required(),
+      }),
+    otherwise: Joi.string().allow('').optional(),
+  }),
+  TWILIO_MESSAGING_SERVICE_SID: Joi.string().trim().allow('').optional(),
 });
