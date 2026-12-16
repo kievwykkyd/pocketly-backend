@@ -60,4 +60,21 @@ describe('envValidationSchema', () => {
     });
     expect(validTwilio.error).toBeUndefined();
   });
+
+  it('requires TEXTBEE_API_KEY when OTP_PROVIDER is textbee', () => {
+    const missingKey = envValidationSchema.validate({
+      ...validEnv,
+      OTP_PROVIDER: 'textbee',
+    });
+    expect(missingKey.error).toBeDefined();
+
+    const validTextbee = envValidationSchema.validate({
+      ...validEnv,
+      OTP_PROVIDER: 'textbee',
+      TEXTBEE_API_KEY: 'tb_live_123456',
+      TEXTBEE_DEVICE_ID: 'device-abc-123',
+      TEXTBEE_SIM_SLOT_INDEX: 0,
+    });
+    expect(validTextbee.error).toBeUndefined();
+  });
 });

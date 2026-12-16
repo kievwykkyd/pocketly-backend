@@ -25,6 +25,9 @@ describe('OtpService', () => {
       twilioAuthToken: '',
       twilioFromNumber: '',
       twilioMessagingServiceSid: '',
+      textbeeApiKey: '',
+      textbeeDeviceId: '',
+      textbeeSimSlotIndex: undefined as number | undefined,
     },
   };
 
@@ -320,6 +323,78 @@ describe('OtpService', () => {
       expect(prisma.otpCode.delete).toHaveBeenCalledWith({
         where: { id: 'otp-failed-1' },
       });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('dispatches SMS via TextBee gateway API with x-api-key header and never exposes dev_code', async () => {
+    const textbeeService = new OtpService(
+      prisma as unknown as PrismaService,
+      jwtService,
+      {
+        ...appCfg,
+        otp: {
+          ...appCfg.otp,
+          provider: 'textbee',
+          exposeDevCode: false,
+          textbeeApiKey: 'tb_api_key_secret',
+          textbeeDeviceId: 'dev_android_01',
+          textbeeSimSlotIndex: 0,
+        },
+      },
+      jwtCfg,
+    );
+
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.otpCode.findFirst.mockResolvedValue(null);
+    prisma.otpCode.count.mockResolvedValue(0);
+    prisma.$transaction.mockImplementation(async (cb) =>
+      cb({
+        otpCode: {
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+          create: jest.fn().mockResolvedValue({ id: 'otp-textbee-1' }),
+        },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+      }),
+    );
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 201,
+      text: jest.fn().mockResolvedValue('{"data":{"success":true}}'),
+    } as unknown as Response);
+
+    try {
+      const result = await textbeeService.sendOtp(
+        { phone_number: '+639171234567', purpose: 'register' },
+        '127.0.0.1',
+      );
+
+      expect(result).toEqual({
+        sent: true,
+        cooldown_seconds: 30,
+        expires_in_seconds: 300,
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0]!;
+      expect(url).toBe('https://api.textbee.dev/api/v1/gateway/send-sms');
+      expect(init?.method).toBe('POST');
+      const headers = init?.headers as Record<string, string>;
+      expect(headers['x-api-key']).toBe('tb_api_key_secret');
+      expect(headers['Content-Type']).toBe('application/json');
+      const parsed = JSON.parse(String(init?.body)) as {
+        recipients: string[];
+        message: string;
+        deviceId: string;
+        simSlotIndex: number;
+      };
+      expect(parsed.recipients).toEqual(['+639171234567']);
+      expect(parsed.deviceId).toBe('dev_android_01');
+      expect(parsed.simSlotIndex).toBe(0);
+      expect(parsed.message).toMatch(
+        /^Your Pocketly code is \d{6}\. It expires in 5 minutes\. Never share it\.$/,
+      );
     } finally {
       fetchSpy.mockRestore();
     }

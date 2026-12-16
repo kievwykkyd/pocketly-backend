@@ -777,6 +777,77 @@ export class OtpService {
       return;
     }
 
+    if (otpCfg.provider === 'textbee') {
+      if (!otpCfg.textbeeApiKey) {
+        throw new InternalServerErrorException(
+          'OTP_PROVIDER is set to textbee but TEXTBEE_API_KEY is missing.',
+        );
+      }
+
+      const bodyPayload: Record<string, unknown> = {
+        recipients: [phoneNumber],
+        message: smsText,
+        ...(otpCfg.textbeeDeviceId ? { deviceId: otpCfg.textbeeDeviceId } : {}),
+        ...(otpCfg.textbeeSimSlotIndex !== undefined
+          ? { simSlotIndex: otpCfg.textbeeSimSlotIndex }
+          : {}),
+      };
+
+      const sendToTextbee = async (url: string, body: Record<string, unknown>) =>
+        fetch(url, {
+          method: 'POST',
+          headers: {
+            'x-api-key': otpCfg.textbeeApiKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(10_000),
+        });
+
+      let response: Response;
+      try {
+        response = await sendToTextbee(
+          'https://api.textbee.dev/api/v1/gateway/send-sms',
+          bodyPayload,
+        );
+        // Fallback to legacy device-scoped URL if primary route returns 404
+        if (response.status === 404 && otpCfg.textbeeDeviceId) {
+          response = await sendToTextbee(
+            `https://api.textbee.dev/api/v1/gateway/devices/${encodeURIComponent(otpCfg.textbeeDeviceId)}/send-sms`,
+            {
+              recipients: [phoneNumber],
+              message: smsText,
+              ...(otpCfg.textbeeSimSlotIndex !== undefined
+                ? { simSlotIndex: otpCfg.textbeeSimSlotIndex }
+                : {}),
+            },
+          );
+        }
+      } catch (networkErr) {
+        this.logger.error(
+          `TextBee SMS network/timeout error for otpId=${otpId}: ${networkErr instanceof Error ? networkErr.message : 'unknown'}`,
+        );
+        throw new InternalServerErrorException(
+          'Unable to reach SMS gateway right now. Please try again.',
+        );
+      }
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        this.logger.error(
+          `TextBee SMS delivery failed (status ${response.status}) for otpId=${otpId}: ${errBody.slice(0, 300)}`,
+        );
+        throw new InternalServerErrorException(
+          'Unable to send verification code via SMS right now. Please try again.',
+        );
+      }
+
+      this.logger.log(
+        `OTP dispatched via TextBee to ${this.maskPhone(phoneNumber)} (${purpose})`,
+      );
+      return;
+    }
+
     // Default console provider (never prints plaintext code unless OTP_DEV_MODE is enabled)
     if (otpCfg.exposeDevCode) {
       this.logger.log(
@@ -784,7 +855,7 @@ export class OtpService {
       );
     } else {
       this.logger.log(
-        `[OTP:${purpose}] Generated OTP ${otpId} for ${this.maskPhone(phoneNumber)} (console provider; set OTP_PROVIDER=semaphore|twilio for live SMS)`,
+        `[OTP:${purpose}] Generated OTP ${otpId} for ${this.maskPhone(phoneNumber)} (console provider; set OTP_PROVIDER=textbee|semaphore|twilio for live SMS)`,
       );
     }
   }

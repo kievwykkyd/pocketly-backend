@@ -5,7 +5,8 @@ export default registerAs('app', () => {
   const otpProvider = (process.env.OTP_PROVIDER ?? 'console') as
     | 'console'
     | 'semaphore'
-    | 'twilio';
+    | 'twilio'
+    | 'textbee';
   const rawExpose = process.env.OTP_DEV_MODE ?? process.env.OTP_EXPOSE_DEV_CODE;
   const otpExposeDevCode =
     otpProvider === 'console' &&
@@ -42,6 +43,13 @@ export default registerAs('app', () => {
       twilioMessagingServiceSid: (
         process.env.TWILIO_MESSAGING_SERVICE_SID ?? ''
       ).trim(),
+      textbeeApiKey: (process.env.TEXTBEE_API_KEY ?? '').trim(),
+      textbeeDeviceId: (process.env.TEXTBEE_DEVICE_ID ?? '').trim(),
+      textbeeSimSlotIndex:
+        process.env.TEXTBEE_SIM_SLOT_INDEX !== undefined &&
+        process.env.TEXTBEE_SIM_SLOT_INDEX.trim() !== ''
+          ? parseInt(process.env.TEXTBEE_SIM_SLOT_INDEX.trim(), 10)
+          : undefined,
     },
   };
 });
